@@ -62,7 +62,13 @@ isolate_home = false           # true → конфиги приложения д
 
 `bs build` сам допишет `min_glibc` (для ELF) и `build_id` (контент-хэш дерева —
 ключ кэша распаковки). На GNU tar сборка **воспроизводима**: тот же входной
-каталог → бит-в-бит тот же `.bs` (эпоха mtime — `SOURCE_DATE_EPOCH`, по умолчанию 0).
+каталог → бит-в-бит тот же `.bs` (mtime прижимаются к `SOURCE_DATE_EPOCH`, по умолчанию 0).
+Пакуешь приложение с Python внутри (Blender, Krita)? Выставь `SOURCE_DATE_EPOCH` в дату релиза —
+тогда старые времена файлов апстрима сохранятся и `.pyc` не будут считаться протухшими.
+
+`version` — без пробелов и слэшей (`A-Za-z0-9._+~-`): он попадает в имя файла и каталог кэша.
+Пути в манифесте (`exec`, `extra_exec`, `icon`, `bash_completion`) — только относительные и внутри
+пакета, без `..`.
 
 **1.3. Собери:**
 
@@ -107,6 +113,10 @@ source_sha256=<hash>      # пусто → скачается без прове�
 - `bs_appimage_extract FILE DESTDIR` — распаковать AppImage (нужен Linux нужной архитектуры);
 - `bs_zip_extract FILE DESTDIR`, `bs_deb_extract FILE DESTDIR` — zip / deb;
 - `$srcdir` — рабочий каталог, `$pkgdir` — что попадёт в пакет, `$RECIPE_DIR` — каталог самого рецепта.
+
+`prepare()` выполняется под `set -e`: первая упавшая команда обрывает сборку (`bs make` назовёт её),
+пакет не пишется. Условные строки пиши через `if …; fi`, а не голым `[[ … ]] && …` — последнее
+возвращает ошибку, когда условие ложно, и тоже оборвёт сборку.
 
 Скачанное с указанным `sha256` кэшируется по этому хэшу
 (`~/.cache/installer-bs/downloads/`): повторный `bs make` работает офлайн.
@@ -226,6 +236,9 @@ sudo ./my-app-*.bs --install --system   # системно: /opt + /usr/local
 | `exec not found in source: …` | В каталоге/после prepare нет файла, указанного в `exec`. Проверь путь. |
 | `manifest is missing required field` | Нет `name/version/arch/os/exec`. Добавь. |
 | `invalid name '…'` | Имя не по `^[a-z0-9][a-z0-9._-]*$`. Только строчные, цифры, `._-`. |
+| `invalid version '…'` | В версии пробел, слэш или другой запрещённый символ. Только `A-Za-z0-9._+~-`. |
+| `path must be relative and inside the package` | В `exec`/`icon`/… абсолютный путь или `..`. Укажи путь внутри пакета. |
+| `recipe prepare() failed at: …` | Команда в `prepare()` вернула ошибку (сборка идёт под `set -e`). Почини её — или, если это условие, оберни в `if …; fi`. |
 | `exec is not an ELF binary; nothing to bundle` | `bundle_libs=true`, а `exec` — скрипт. Бандлить нечего — это норм, либо укажи реальный бинарь. |
 | `bundle_libs needs a native build host` | Кросс-арх + бандлинг. `ldd` работает только на родной архитектуре. |
 | `this package is built for linux/x86_64, but…` | Пакет не для этой машины. Возьми сборку под свою платформу; форс — `BS_NO_ARCH_CHECK=1`. |

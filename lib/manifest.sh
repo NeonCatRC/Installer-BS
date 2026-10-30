@@ -50,4 +50,30 @@ manifest::validate() {
 		ui::error "invalid name '${BS_MANIFEST[name]}' (use lowercase a-z0-9._-)"
 		return 1
 	fi
+	# version/arch/os end up in file and cache-dir names: no spaces, no slashes.
+	if [[ ! "${BS_MANIFEST[version]}" =~ ^[A-Za-z0-9][A-Za-z0-9._+~-]*$ ]]; then
+		ui::error "invalid version '${BS_MANIFEST[version]}' (use A-Za-z0-9._+~-, no spaces or slashes)"
+		return 1
+	fi
+	for k in arch os; do
+		if [[ ! "${BS_MANIFEST[$k]}" =~ ^[a-z0-9_]+$ ]]; then
+			ui::error "invalid $k '${BS_MANIFEST[$k]}' (use lowercase a-z0-9_)"
+			return 1
+		fi
+	done
+	# Paths into the payload must stay inside it.
+	local p
+	local -a paths=("${BS_MANIFEST[exec]}")
+	[[ -n "${BS_MANIFEST[icon]:-}" ]]            && paths+=("${BS_MANIFEST[icon]}")
+	[[ -n "${BS_MANIFEST[bash_completion]:-}" ]] && paths+=("${BS_MANIFEST[bash_completion]}")
+	if [[ -n "${BS_MANIFEST[extra_exec]:-}" ]]; then
+		local -a ex; read -r -a ex <<< "${BS_MANIFEST[extra_exec]}"
+		paths+=("${ex[@]}")
+	fi
+	for p in "${paths[@]}"; do
+		manifest::_inside "$p" || { ui::error "path must be relative and inside the package: $p"; return 1; }
+	done
 }
+
+# manifest::_inside PATH — relative, and no ".." component can climb out.
+manifest::_inside() { [[ -n "$1" && "$1" != /* && "/$1/" != */../* ]]; }

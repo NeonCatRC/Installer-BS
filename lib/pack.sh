@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Pack: `bs build <src-dir>` turns a prepared directory + manifest into one
 # self-extracting .bs file (template/stub.sh + tar payload). It never mutates the
-# source, cleans its temps via trap, and writes an optional sha256 sidecar.
+# source, registers its temps with core::cleanup_add, and writes an optional
+# sha256 sidecar.
 
 pack::_usage() { printf '%s\n' "Usage: bs build <src-dir> [-o out.bs] [--gzip]"; }
 
@@ -14,13 +15,21 @@ pack::_human() {
 	fi
 }
 
-# Content hash of a staged tree: sha256 over every file's hash + path, sorted.
-# Used as the package's build_id — the runtime keys its extraction cache on it,
-# so a rebuilt package with the same name-version never runs from a stale cache.
+# Content hash of a staged tree: the layout (type, mode, symlink target of every
+# entry) plus every file's content hash, sorted. Used as the package's build_id —
+# the runtime keys its extraction cache on it, so a rebuilt package with the same
+# name-version never runs from a stale cache, even if only a link or a mode changed.
 pack::_tree_id() {
 	local dir="$1"
-	( cd "$dir" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum -- ) \
-		| sha256sum | cut -d' ' -f1
+	(
+		cd "$dir" || exit
+		if find . -maxdepth 0 -printf '' 2>/dev/null; then
+			find . -mindepth 1 -printf '%y %m %p -> %l\n' | LC_ALL=C sort
+		else
+			find . -mindepth 1 | LC_ALL=C sort   # non-GNU find: names only
+		fi
+		find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum --
+	) | sha256sum | cut -d' ' -f1
 }
 
 # Print the highest GLIBC_x.y symbol version required across a tree's ELF binaries
@@ -73,7 +82,7 @@ pack::build() {
 
 	local name="${BS_MANIFEST[name]}" version="${BS_MANIFEST[version]}" arch="${BS_MANIFEST[arch]}"
 	local exec_rel="${BS_MANIFEST[exec]}"
-	[[ -e "$src/$exec_rel" ]] || { ui::error "exec not found in source: $exec_rel"; return 1; }
+	[[ -e "$src/$exec_rel" && ! -d "$src/$exec_rel" ]] || { ui::error "exec not found in source: $exec_rel"; return 1; }
 
 	# extra_exec: space-separated extra executables. Each must exist; their
 	# basenames become launcher names at install time, so they must be unique
@@ -110,13 +119,16 @@ pack::build() {
 
 	local stage payload
 	stage="$(mktemp -d)"; payload="$(mktemp)"
-	# shellcheck disable=SC2064  # expand the temp paths now; clean up on any exit
-	trap "rm -rf '$stage' '$payload'" EXIT
+	core::cleanup_add "$stage" "$payload"
 
-	# Copy the source without touching it, excluding build artifacts. The pipe
-	# preserves permissions and symlinks.
-	( cd "$src" && tar -cf - --exclude='*.bs' --exclude='*.bs.sha256' --exclude='.git' . ) \
-		| ( cd "$stage" && tar -xf - )
+	# Copy the source without touching it. The pipe preserves permissions and
+	# symlinks. Previous build outputs left at the top of the source dir are not
+	# payload; a *.bs deeper in the tree is the app's own file and stays.
+	( cd "$src" && tar -cf - --exclude='.git' . ) | ( cd "$stage" && tar -xf - )
+	rm -f -- "$stage"/*.bs "$stage"/*.bs.sha256 "$stage"/*.bs.sig
+	# The appends below must start on a fresh line even when the source manifest
+	# lacks its final newline (the parser tolerates that, so the builder must too).
+	[[ -z "$(tail -c1 "$stage/manifest")" ]] || printf '\n' >> "$stage/manifest"
 
 	chmod +x "$stage/$exec_rel" 2>/dev/null || ui::warn "could not set +x on $exec_rel"
 	local x
@@ -159,29 +171,49 @@ pack::build() {
 		[[ "$comp" != gzip ]] && ui::warn "xz not found; using gzip"
 		taropt="z"
 	fi
-	# Reproducible archive on GNU tar: a pre-sorted member list, fixed owner and
-	# mtime, so the same input tree yields a bit-identical .bs (override the epoch
-	# with SOURCE_DATE_EPOCH). The manifest is forced FIRST so the runtime reads
-	# metadata after decompressing only the first member (with `tar --occurrence=1`),
-	# not the whole payload. Members sit at the archive root (no ./), read by name.
+	# Reproducible archive on GNU tar: a pre-sorted member list, fixed owner, and
+	# mtimes clamped to SOURCE_DATE_EPOCH (default 0), so the same input tree
+	# yields a bit-identical .bs. Set SOURCE_DATE_EPOCH to the release date to
+	# keep upstream file times (Python .pyc caches validate against them).
+	# The manifest is forced FIRST so the runtime reads metadata after
+	# decompressing only the first member (with `tar --occurrence=1`), not the
+	# whole payload. Members sit at the archive root (no ./), read by name. The
+	# list is NUL-separated and read verbatim: a file named "-C" stays a file.
 	if tar --version 2>/dev/null | grep -q GNU; then
 		local list; list="$(mktemp)"
-		( cd "$stage" && find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort \
-			| { printf 'manifest\n'; grep -vxF manifest; } ) > "$list"
-		tar --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH:-0}" \
-			--no-recursion -C "$stage" -c"$taropt"f "$payload" -T "$list"
-		rm -f "$list"
+		core::cleanup_add "$list"
+		( cd "$stage" && find . -mindepth 1 -printf '%P\0' | LC_ALL=C sort -z \
+			| { printf 'manifest\0'; grep -zvxF manifest || true; } ) > "$list"
+		local -a repro=(--owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH:-0}")
+		[[ "$(tar --help 2>/dev/null)" == *--clamp-mtime* ]] && repro+=(--clamp-mtime)
+		tar "${repro[@]}" --no-recursion --null -C "$stage" -c"$taropt"f "$payload" -T "$list"
 	else
 		ui::warn "non-GNU tar: build will work but won't be byte-reproducible"
-		( cd "$stage" && tar -c"$taropt"f "$payload" -- * )
+		# Manifest first, dotfiles included (a bare * would drop them).
+		(
+			cd "$stage" || exit
+			shopt -s dotglob
+			local -a members=(manifest)
+			local m
+			for m in *; do [[ "$m" == manifest ]] || members+=("$m"); done
+			tar -c"$taropt"f "$payload" -- "${members[@]}"
+		)
 	fi
 
 	cat "$BS_ROOT/template/stub.sh" "$payload" > "$out"
 	chmod +x "$out"
 
+	# A signature of the previous build cannot match the new file: drop it rather
+	# than leave `bs verify` to cry BAD SIGNATURE over a fresh package.
+	if [[ -e "$out.sig" ]]; then
+		rm -f -- "$out.sig"
+		ui::warn "$(i18n::t build_sig_dropped "$out.sig")"
+	fi
 	# Honest integrity sidecar: detects a corrupted copy, not a security signature.
 	if command -v sha256sum >/dev/null 2>&1; then
 		( cd "$outdir" && sha256sum "$(basename -- "$out")" > "$(basename -- "$out").sha256" )
+	else
+		rm -f -- "$out.sha256"   # a stale one would describe the previous build
 	fi
 
 	ui::ok   "$(i18n::t build_done "$out")"

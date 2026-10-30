@@ -34,6 +34,8 @@ declare -gA BS_STR_RU=(
 	[build_size]="размер: %s"
 	[build_overwrite]="Перезаписать %s?"
 	[build_cancelled]="сборка отменена"
+	[build_sig_dropped]="удалил %s: она подписывала прошлую сборку (переподпиши: bs sign)"
+	[err_prepare_failed]="prepare() рецепта упал на: %s"
 
 	[help_make]="Собрать пакет из рецепта (скачать, проверить, упаковать)."
 	[help_sign]="Подписать пакет через OpenPGP (gpg)."

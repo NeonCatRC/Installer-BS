@@ -26,9 +26,12 @@ __BS_PAYLOAD__                        # marker: the ONLY whole line equal to thi
 
 ### Reproducibility
 
-On GNU tar, `bs build` archives from a pre-sorted member list with the
-**`manifest` first**, fixed owner (0:0) and mtimes (`SOURCE_DATE_EPOCH`, default
-0), so the same input tree produces a **byte-identical** `.bs`. Manifest-first
+On GNU tar, `bs build` archives from a pre-sorted, NUL-separated member list
+(read verbatim: a file named `-C` stays a file) with the **`manifest` first**,
+fixed owner (0:0) and mtimes clamped to `SOURCE_DATE_EPOCH` (default 0), so the
+same input tree produces a **byte-identical** `.bs`. Setting `SOURCE_DATE_EPOCH`
+to the release date keeps older upstream file times (Python `.pyc` caches are
+validated against their sources' mtimes). Manifest-first
 lets the runtime read metadata after decompressing only the first member (see
 *Payload contents*). Combined with `build_id` (below) this also keeps an
 unchanged rebuild's extraction cache warm.
@@ -85,10 +88,14 @@ Parsing rules:
 | key       | example     | meaning                                  |
 |-----------|-------------|------------------------------------------|
 | `name`    | `hello`     | package id, `^[a-z0-9][a-z0-9._-]*$`     |
-| `version` | `1.0.0`     | application version                      |
-| `arch`    | `x86_64`    | target architecture (`uname -m` style); `any` = arch-independent payload (pure scripts, no ELF) |
+| `version` | `1.0.0`     | application version, `^[A-Za-z0-9][A-Za-z0-9._+~-]*$` (no spaces or slashes: it lands in file and cache-dir names) |
+| `arch`    | `x86_64`    | target architecture (`uname -m` style, `^[a-z0-9_]+$`); `any` = arch-independent payload (pure scripts, no ELF) |
 | `os`      | `linux`     | target OS (`linux`; `freebsd` reserved) |
 | `exec`    | `bin/hello` | main executable path inside the payload |
+
+Every path field (`exec`, `extra_exec`, `icon`, `bash_completion`) must be
+relative and stay inside the payload: absolute paths and `..` components are
+rejected by `bs build`.
 
 ### Optional fields
 
@@ -107,7 +114,7 @@ Parsing rules:
 | `bundle_libs`  | `false`   | builder collects non-system `.so` via `ldd` (main + extra execs) |
 | `isolate_home` | `false`   | runtime redirects `HOME`/`XDG_*` into the app dir  |
 | `min_glibc`    | —         | minimum host glibc (e.g. `2.31`); auto-detected by `bs build` |
-| `build_id`     | (auto)    | content hash of the payload tree, appended by `bs build`; cache key |
+| `build_id`     | (auto)    | content hash of the payload tree (layout with modes and symlink targets, plus every file's content), appended by `bs build`; cache key |
 | `maintainer`   | —         | who built the package                              |
 | `homepage`     | —         | project URL                                        |
 
@@ -271,6 +278,11 @@ the optional ones) and obtains the files in one of two ways:
   - `bs_appimage_extract FILE DESTDIR` — extract an AppImage's tree (Linux host
     of the matching architecture);
   - `bs_zip_extract FILE DESTDIR`, `bs_deb_extract FILE DESTDIR`.
+
+`prepare()` runs under `set -e` (and `pipefail`): the first failing command
+aborts the build, is named in the error, and no package is written. End
+conditional lines with `if …; fi` rather than a bare `[[ … ]] && …`, which
+returns failure when the condition is false.
 
 Checksummed downloads are kept in a content-addressed cache
 (`$XDG_CACHE_HOME/installer-bs/downloads/sha256-<hash>`), so a repeated

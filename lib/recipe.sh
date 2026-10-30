@@ -154,10 +154,10 @@ recipe::_write_manifest() {
 		[[ -n "${extra_exec:-}" ]]  && printf 'extra_exec = %s\n'  "$extra_exec"
 		[[ -n "${mime_types:-}" ]]  && printf 'mime_types = %s\n'  "$mime_types"
 		[[ -n "${bash_completion:-}" ]] && printf 'bash_completion = %s\n' "$bash_completion"
+		[[ -n "${min_glibc:-}" ]] && printf 'min_glibc = %s\n' "$min_glibc"
 		printf 'terminal = %s\n'     "${terminal:-false}"
 		printf 'bundle_libs = %s\n'  "${bundle_libs:-false}"
 		printf 'isolate_home = %s\n' "${isolate_home:-false}"
-		[[ -n "${min_glibc:-}" ]] && printf 'min_glibc = %s\n' "$min_glibc"
 	} > "$1"
 }
 
@@ -184,9 +184,11 @@ recipe::_default_prepare() {
 }
 
 # recipe::run RECIPE [-o OUT]
-# Thin wrapper: parse args, make a workspace, run the build, always clean up.
-# (No RETURN trap — it would also fire when `source "$recipe"` finishes and wipe
-# the workspace mid-build.)
+# Thin wrapper: parse args, make a workspace (removed on any exit by the core
+# cleanup trap), run the build. The build is called plainly, never as
+# `recipe::_build || ...`: in bash that form switches set -e off for everything
+# it calls, so a failed cp in prepare() or a full disk under pack::build would
+# still end in "ok: built" with a broken package.
 recipe::run() {
 	local recipe="" out=""
 	while (($#)); do
@@ -200,11 +202,10 @@ recipe::run() {
 	[[ -n "$recipe" ]] || { ui::error "$(i18n::t err_make_usage)"; return 2; }
 	[[ -f "$recipe" ]] || { ui::error "$(i18n::t err_not_found "$recipe")"; return 1; }
 
-	local work rc=0
+	local work
 	work="$(mktemp -d)"
-	recipe::_build "$work" "$recipe" "$out" || rc=$?
-	rm -rf "$work"
-	return "$rc"
+	core::cleanup_add "$work"
+	recipe::_build "$work" "$recipe" "$out"
 }
 
 # recipe::_build WORK RECIPE OUT
@@ -235,10 +236,16 @@ recipe::_build() {
 	done
 
 	if declare -F prepare >/dev/null 2>&1; then
-		prepare || { ui::error "recipe prepare() failed"; return 1; }
+		# Under set -e the first failing command in prepare() aborts the build;
+		# errtrace + ERR name that command before the exit.
+		set -E
+		trap 'ui::error "$(i18n::t err_prepare_failed "$BASH_COMMAND")"' ERR
+		prepare
+		trap - ERR
+		set +E
 		unset -f prepare
 	else
-		recipe::_default_prepare || return 1
+		recipe::_default_prepare
 	fi
 
 	recipe::_write_manifest "$pkgdir/manifest"

@@ -160,6 +160,53 @@ else
 	printf '  skip: non-GNU tar\n'
 fi
 
+printf '== build hardening ==\n'
+bh="$WORK/bh"; mkdir -p "$bh/bin"
+printf '#!/usr/bin/env bash\necho bh\n' > "$bh/bin/a"; chmod +x "$bh/bin/a"
+# No final newline: appended fields must not glue onto the last line.
+printf 'name = bh\nversion = 1\narch = x86_64\nos = linux\nexec = bin/a\ncomment = tail' > "$bh/manifest"
+printf 'not an option\n' > "$bh/-C"
+bsrun -y build "$bh" -o "$WORK/bh.bs" >/dev/null 2>&1
+bh_info="$(bash "$WORK/bh.bs" --info 2>/dev/null)"
+if contains "$bh_info" "comment     tail"$'\n' && contains "$bh_info" "format      1"; then ok "manifest without a final newline stays intact"; else no "manifest without a final newline stays intact"; fi
+bash "$WORK/bh.bs" --extract "$WORK/bhx" >/dev/null 2>&1
+want_file "$WORK/bhx/-C" "a payload file named like a tar option is packed as a file"
+printf 'x\n' > "$WORK/bh.bs.sig"
+bsrun -y build "$bh" -o "$WORK/bh.bs" >/dev/null 2>&1
+want_gone "$WORK/bh.bs.sig" "rebuild drops the stale signature"
+printf 'name = bh\nversion = 1 beta\narch = x86_64\nos = linux\nexec = bin/a\n' > "$bh/manifest"
+if bsrun -y build "$bh" -o "$WORK/bad1.bs" >/dev/null 2>&1; then no "version with a space is rejected"; else ok "version with a space is rejected"; fi
+printf 'name = bh\nversion = 1\narch = x86_64\nos = linux\nexec = ../outside\n' > "$bh/manifest"; : > "$WORK/outside"
+if bsrun -y build "$bh" -o "$WORK/bad2.bs" >/dev/null 2>&1; then no "exec outside the tree is rejected"; else ok "exec outside the tree is rejected"; fi
+if ln -s a "$bh/bin/link" 2>/dev/null && [[ -L "$bh/bin/link" ]]; then
+	printf 'name = bh\nversion = 1\narch = x86_64\nos = linux\nexec = bin/a\n' > "$bh/manifest"
+	printf '#!/usr/bin/env bash\necho b\n' > "$bh/bin/b"; chmod +x "$bh/bin/b"
+	bsrun -y build "$bh" -o "$WORK/bl1.bs" >/dev/null 2>&1
+	ln -sfn b "$bh/bin/link"
+	bsrun -y build "$bh" -o "$WORK/bl2.bs" >/dev/null 2>&1
+	id1="$(bash "$WORK/bl1.bs" --info 2>/dev/null)"; id2="$(bash "$WORK/bl2.bs" --info 2>/dev/null)"
+	if [[ "$id1" != "$id2" ]]; then ok "build_id changes when only a symlink changes"; else no "build_id changes when only a symlink changes"; fi
+else
+	printf '  skip: no symlinks on this host\n'
+fi
+# A failing command in prepare() must abort `bs make`, and its temps must go.
+mkdir -p "$WORK/mktmp"
+cat > "$WORK/recipe_fail" <<'RECIPE'
+name=rf
+version=1
+arch=x86_64
+os=linux
+exec=bin/app
+prepare() {
+	cp /definitely/missing/file "$pkgdir/x"
+	mkdir -p "$pkgdir/bin"; printf '#!/bin/sh\necho half-built\n' > "$pkgdir/bin/app"
+}
+RECIPE
+rf_rc=0; rf_out="$(TMPDIR="$WORK/mktmp" bsrun -y make "$WORK/recipe_fail" -o "$WORK/rf.bs" 2>&1)" || rf_rc=$?
+if [[ "$rf_rc" -ne 0 ]] && contains "$rf_out" "prepare() failed"; then ok "bs make aborts on a failing prepare() command"; else no "bs make aborts on a failing prepare() command"; fi
+want_gone "$WORK/rf.bs" "no package from a failed prepare()"
+if compgen -G "$WORK/mktmp/*" >/dev/null; then no "failed bs make leaves no temp dirs"; else ok "failed bs make leaves no temp dirs"; fi
+
 printf '== desktop integration (icon/mime/man/completion) ==\n'
 dx="$WORK/dx"; mkdir -p "$dx/bin" "$dx/share/man/man1" "$dx/share/completions"
 printf '#!/usr/bin/env bash\necho dx ok\n' > "$dx/bin/dx"; chmod +x "$dx/bin/dx"

@@ -28,9 +28,20 @@ core::detect_platform() {
 	esac
 }
 
+# Temp paths registered by any module are removed on every exit (error, Ctrl-C,
+# normal return) by ONE trap. Modules never set their own EXIT trap: a second
+# one would silently replace the first and leak its temp dirs.
+BS_CLEANUP=()
+core::cleanup_add() { BS_CLEANUP+=("$@"); }
+# shellcheck disable=SC2317  # invoked via the EXIT trap
+core::_cleanup() { ((${#BS_CLEANUP[@]})) && rm -rf -- "${BS_CLEANUP[@]}"; return 0; }
+
 # core::dispatch "$@"
 # Parses global flags and routes to a subcommand.
 core::dispatch() {
+	trap core::_cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
 	local cmd=""
 	local -a rest=()
 	# Global flags are parsed only until the subcommand token. Everything after

@@ -40,16 +40,19 @@ tests/{lint.sh,e2e.sh}  shellcheck + жизненный цикл (build/run/inst
 ## Поток сборки (`bs build`, lib/pack.sh)
 
 1. Разобрать аргументы (`<src>`, `-o`, `--gzip`).
-2. `manifest::parse` + `manifest::validate` (обязательные поля, безопасное имя).
+2. `manifest::parse` + `manifest::validate` (обязательные поля, безопасное имя, версия/арх/ОС без
+   пробелов и слэшей, пути только внутрь пакета).
 3. Проверить, что `exec` существует в исходнике. Бандлинг (если включён) требует нативной арх.
 4. Скопировать исходник в staging (`mktemp`, не мутируя оригинал; права и симлинки сохраняются;
-   артефакты сборки исключаются). Выставить exec-бит.
+   прошлые `.bs`/`.sha256`/`.sig` из корня исходника выкидываются). Выставить exec-бит.
 5. Опц. `bundle::collect`: `ldd` -> копировать не-системные `.so` в `staging/lib`.
 6. Вычислить **`build_id`** (контент-хэш дерева) и записать в манифест.
-7. Упаковать staging в `tar.xz` (фолбэк `gzip`) воспроизводимо (GNU tar: `--sort=name`, owner 0,
-   mtime `SOURCE_DATE_EPOCH:-0`). Члены — в корне архива (без `./`).
-8. `cat template/stub.sh + маркер + payload > out.bs`, `chmod +x`. Опц. `sha256` рядом.
-9. Очистка temp по `trap ... EXIT`.
+7. Упаковать staging в `tar.xz` (фолбэк `gzip`) воспроизводимо (GNU tar: отсортированный
+   NUL-список членов, `manifest` первым, owner 0, mtime прижат к `SOURCE_DATE_EPOCH:-0`). Члены — в
+   корне архива (без `./`).
+8. `cat template/stub.sh + маркер + payload > out.bs`, `chmod +x`. Старая `.sig` удаляется, опц. `sha256` рядом.
+9. Temp-пути регистрируются в `core::cleanup_add`; один `trap … EXIT` в `core::dispatch` чистит всё
+   (модули своих EXIT-трапов не ставят — второй молча затёр бы первый).
 
 ## Рецепты (`bs make`, lib/recipe.sh)
 

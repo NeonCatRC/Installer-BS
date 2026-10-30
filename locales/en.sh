@@ -34,6 +34,8 @@ declare -gA BS_STR_EN=(
 	[build_size]="size: %s"
 	[build_overwrite]="Overwrite %s?"
 	[build_cancelled]="build cancelled"
+	[build_sig_dropped]="removed %s: it signed the previous build (re-sign with: bs sign)"
+	[err_prepare_failed]="recipe prepare() failed at: %s"
 
 	[help_make]="Build a package from a recipe (fetch upstream, verify, pack)."
 	[help_sign]="Sign a package with OpenPGP (gpg)."

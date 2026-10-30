@@ -38,7 +38,7 @@ prepare() {
 
 	# 2. Qt platform plugins are dlopen'd (ldd won't see them) — copy them in.
 	local qtplug
-	qtplug="$(find /usr/lib -maxdepth 5 -type d -name platforms -path '*plugins*' 2>/dev/null | head -1)"
+	qtplug="$(find /usr/lib -maxdepth 5 -type d -name platforms -path '*plugins*' 2>/dev/null | head -1 || true)"
 	if [[ -n "$qtplug" ]]; then
 		local base; base="$(dirname "$qtplug")"
 		local d
@@ -80,6 +80,6 @@ WRAP
 	# 5. Desktop integration from the installed tree: themed icon + MIME types.
 	local ic
 	ic="$(find "$pkgdir/usr/share/icons" -path '*hicolor/256x256/apps/krita.png' 2>/dev/null | head -1 || true)"
-	[[ -n "$ic" ]] && { icon="${ic#"$pkgdir/"}"; icon_size=256; }
+	if [[ -n "$ic" ]]; then icon="${ic#"$pkgdir/"}"; icon_size=256; fi
 	mime_types="application/x-krita;image/openraster;"
 }
