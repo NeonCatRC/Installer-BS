@@ -113,6 +113,21 @@ guard_out="$(BS_NO_ARCH_CHECK='' bash "$WORK/alien.bs" 2>&1)" || guard_rc=$?
 if [[ "$guard_rc" -ne 0 ]] && contains "$guard_out" "built for"; then ok "wrong arch fails with a clear message"; else no "wrong arch fails with a clear message"; fi
 if bash "$WORK/alien.bs" --info >/dev/null 2>&1; then ok "--info ignores the platform guard"; else no "--info ignores the platform guard"; fi
 
+printf '== glibc / musl guard ==\n'
+# PATH shims stand in for the host's getconf/ldd.
+gg="$WORK/gg"; mkdir -p "$gg/bin" "$WORK/shim-old" "$WORK/shim-musl"
+printf '#!/usr/bin/env bash\necho gg ran\n' > "$gg/bin/a"; chmod +x "$gg/bin/a"
+printf 'name = gg\nversion = 1\narch = x86_64\nos = linux\nexec = bin/a\nmin_glibc = 2.30\n' > "$gg/manifest"
+bsrun build "$gg" -o "$WORK/gg.bs" >/dev/null 2>&1
+printf '#!/bin/sh\necho "glibc 2.17"\n' > "$WORK/shim-old/getconf"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/shim-musl/getconf"
+printf '#!/bin/sh\necho "musl libc (x86_64)" >&2\necho "Version 1.2.4" >&2\nexit 1\n' > "$WORK/shim-musl/ldd"
+chmod +x "$WORK"/shim-old/* "$WORK"/shim-musl/*
+g_rc=0; g_out="$(PATH="$WORK/shim-old:$PATH" bash "$WORK/gg.bs" 2>&1)" || g_rc=$?
+if [[ "$g_rc" -ne 0 ]] && contains "$g_out" "needs >= 2.30"; then ok "too-old glibc is refused with a clear message"; else no "too-old glibc is refused with a clear message"; fi
+m_rc=0; m_out="$(PATH="$WORK/shim-musl:$PATH" bash "$WORK/gg.bs" 2>&1)" || m_rc=$?
+if [[ "$m_rc" -ne 0 ]] && contains "$m_out" "musl"; then ok "musl host is named, not a silent exit"; else no "musl host is named, not a silent exit"; fi
+
 printf '== overwrite confirmation ==\n'
 if bsrun build "$alien" -o "$WORK/alien.bs" </dev/null >/dev/null 2>&1; then
 	no "overwrite without --yes and tty is refused"
@@ -167,6 +182,7 @@ dxdesk="$XDG_DATA_HOME/applications/dx.desktop"
 want_file "$XDG_DATA_HOME/icons/hicolor/scalable/apps/dx.svg" "icon lands in the hicolor theme"
 file_has  "Icon=dx" "$dxdesk" "desktop uses the themed icon name"
 file_has  "MimeType=text/x-dx;" "$dxdesk" "desktop carries MimeType"
+file_has  "^Exec=\"$HOME/.local/bin/dx\" %F$" "$dxdesk" "desktop Exec is quoted per the spec"
 want_file "$XDG_DATA_HOME/man/man1/dx.1" "man page linked into the user man path"
 want_file "$XDG_DATA_HOME/bash-completion/completions/dx" "bash completion installed"
 bash "$WORK/dx.bs" --uninstall >/dev/null 2>&1

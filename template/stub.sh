@@ -168,17 +168,31 @@ Get a build for your platform."
 # A package built against glibc X cannot run on an older glibc. The builder
 # records min_glibc; here we warn clearly (a GUI dialog when available) instead
 # of letting the loader die with a cryptic "version 'GLIBC_2.x' not found".
+# Prints the host glibc version, or nothing. Always succeeds: its caller runs
+# under set -e, and "no glibc here" is an answer, not an error.
 _bs_host_glibc() {
-	local v; v="$(getconf GNU_LIBC_VERSION 2>/dev/null)"; v="${v##* }"
-	[[ "$v" =~ ^[0-9]+\.[0-9]+ ]] || v="$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+' | tail -1)"
-	[[ "$v" =~ ^[0-9]+\.[0-9]+ ]] && printf '%s' "$v"
+	local v; v="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"; v="${v##* }"
+	[[ "$v" =~ ^[0-9]+\.[0-9]+ ]] || v="$( { ldd --version 2>/dev/null || true; } | head -1 | grep -oE '[0-9]+\.[0-9]+' | tail -1 || true)"
+	if [[ "$v" =~ ^[0-9]+\.[0-9]+ ]]; then printf '%s' "$v"; fi
+	return 0
 }
 _bs_vlt() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$1" ]]; }
 _bs_assert_glibc() {
 	local need="${MF[min_glibc]:-}"
 	[[ -n "$need" && -z "${BS_NO_GLIBC_CHECK:-}" ]] || return 0
 	local have; have="$(_bs_host_glibc)"
-	[[ -n "$have" ]] || return 0
+	if [[ -z "$have" ]]; then
+		# No glibc at all. On a musl host (Alpine, Void-musl) a glibc binary dies
+		# with a bare "not found" for a file that exists; name the real cause.
+		local l; l="$(ldd --version 2>&1 || true)"
+		[[ "$l" == *[Mm]usl* ]] || return 0
+		printf 'bs: this package is built against glibc (>= %s), but this system uses musl libc\n' "$need" >&2
+		printf '    it will not run here — use a glibc system, or set BS_NO_GLIBC_CHECK=1 to try anyway\n' >&2
+		_bs_dialog "Installer-BS: cannot run ${MF[pretty_name]:-${MF[name]}}.
+
+This package is built against glibc, but this system uses musl libc."
+		exit 1
+	fi
 	_bs_vlt "$have" "$need" || return 0
 	printf 'bs: this system has glibc %s, but this package needs >= %s\n' "$have" "$need" >&2
 	printf '    it will not run here — use a build for an older glibc, or set BS_NO_GLIBC_CHECK=1 to force\n' >&2
@@ -337,6 +351,17 @@ _bs_is_ours() {
 	[[ "$(_bs_mf_get "$dir/manifest" name)" == "${MF[name]}" ]]
 }
 
+# Desktop Entry spec: a command-line argument is double-quoted with \ " ` $
+# escaped inside, then the whole value gets the string escape (\ -> \\), and a
+# literal % becomes %%. So a $HOME with spaces still yields a working Exec=.
+_bs_desktop_arg() {
+	local s="$1"
+	s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//\`/\\\`}"; s="${s//\$/\\\$}"
+	s="\"$s\""
+	s="${s//\\/\\\\}"
+	printf '%s' "${s//%/%%}"
+}
+
 # _bs_need_write DIR HINT — a clear error instead of a pile of "Permission denied".
 _bs_need_write() {
 	mkdir -p -- "$1" 2>/dev/null || true
@@ -481,8 +506,8 @@ _bs_install() {
 		printf 'Type=Application\n'
 		printf 'Name=%s\n' "${MF[pretty_name]:-$name}"
 		[[ -n "${MF[comment]:-}" ]] && printf 'Comment=%s\n' "${MF[comment]}"
-		printf 'Exec=%s %%F\n' "$launcher"
-		printf 'TryExec=%s\n' "$launcher"
+		printf 'Exec=%s %%F\n' "$(_bs_desktop_arg "$launcher")"
+		printf 'TryExec=%s\n' "${launcher//\\/\\\\}"
 		printf 'Terminal=%s\n' "${MF[terminal]:-false}"
 		[[ -n "${MF[categories]:-}" ]] && printf 'Categories=%s\n' "${MF[categories]}"
 		[[ -n "${MF[mime_types]:-}" ]] && printf 'MimeType=%s\n' "${MF[mime_types]}"
