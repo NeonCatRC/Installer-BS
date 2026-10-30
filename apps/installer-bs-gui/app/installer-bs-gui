@@ -508,7 +508,7 @@ plain_menu() {
 	while true; do
 		_header "$sub"
 		{ i=1; for opt in "$@"; do printf '    %s▸%s %s%2d%s  %s\n' "$c_g" "$c_r" "$c_b" "$i" "$c_r" "$opt"; i=$((i+1)); done
-		  printf '\n  %s%s [1-%d, %s — назад]:%s ' "$c_d" "$(t choose)" "$#" "Enter" "$c_r"; } >/dev/tty
+		  printf '\n  %s%s [1-%d, Enter — %s]:%s ' "$c_d" "$(t choose)" "$#" "$(t back)" "$c_r"; } >/dev/tty
 		read -r reply </dev/tty || return 1
 		[[ -z "$reply" ]] && return 1
 		[[ "$reply" == q || "$reply" == Q ]] && return 1

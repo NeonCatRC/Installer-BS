@@ -360,9 +360,16 @@ source_type=deb
 source_url=$WORK/fake.deb
 source_sha256=$debsum
 RECIPE
-	if bsrun make "$WORK/recipe_deb" -o "$WORK/debby.bs" >/dev/null 2>&1; then ok "recipe build (deb) exits 0"; else no "recipe build (deb) exits 0"; fi
-	deb_out="$(bash "$WORK/debby.bs" 2>/dev/null)"
-	if contains "$deb_out" "debby ok"; then ok "deb-sourced package runs"; else no "deb-sourced package runs"; fi
+	# A Windows (mingw) ar writes `ar p` output in text mode (\n -> \r\n), which
+	# corrupts any binary member: that host cannot read a .deb at all. Compare
+	# bytes (Cygwin's $(...) would hide the \r).
+	if ! ar p "$WORK/fake.deb" debian-binary 2>/dev/null | cmp -s - "$WORK/debian-binary"; then
+		printf '  skip: this ar mangles binary output (mingw?)\n'
+	else
+		if bsrun make "$WORK/recipe_deb" -o "$WORK/debby.bs" >/dev/null 2>&1; then ok "recipe build (deb) exits 0"; else no "recipe build (deb) exits 0"; fi
+		deb_out="$(bash "$WORK/debby.bs" 2>/dev/null)"
+		if contains "$deb_out" "debby ok"; then ok "deb-sourced package runs"; else no "deb-sourced package runs"; fi
+	fi
 else
 	printf '  skip: no ar (binutils)\n'
 fi

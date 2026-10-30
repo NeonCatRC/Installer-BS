@@ -68,10 +68,17 @@ bs_fetch() {
 # prepare(); each file lands as $srcdir/<basename of the URL>.
 bs_fetch_all() {
 	local i url dest
+	local -A seen=()
 	((${#sources[@]})) || { ui::error "recipe sets no sources=() array"; return 1; }
 	for i in "${!sources[@]}"; do
 		url="${sources[$i]}"
 		dest="$srcdir/$(basename -- "${url%%\?*}")"
+		# Two URLs ending in the same file name would silently overwrite each other.
+		if [[ -n "${seen[$dest]:-}" ]]; then
+			ui::error "sources ${seen[$dest]} and $i both land as ${dest##*/}; fetch them with bs_fetch to distinct names"
+			return 1
+		fi
+		seen["$dest"]="$i"
 		bs_fetch "$url" "$dest" "${sha256s[$i]:-}" || return 1
 	done
 }
@@ -123,9 +130,12 @@ bs_deb_extract() {
 # bs_appimage_extract FILE DESTDIR — extract an AppImage's tree into DESTDIR.
 # Needs a Linux host of the matching architecture (the AppImage self-extracts).
 bs_appimage_extract() {
-	local file="$1" dest="$2" wd
+	local file dest="$2" wd
+	# Absolute: the AppImage is run from inside a temp dir below.
+	file="$(readlink -f -- "$1")" || { ui::error "$(i18n::t err_not_found "$1")"; return 1; }
 	chmod +x "$file" 2>/dev/null || true
 	wd="$(mktemp -d)"
+	core::cleanup_add "$wd"
 	if ( cd "$wd" && "$file" --appimage-extract >/dev/null 2>&1 ) && [[ -d "$wd/squashfs-root" ]]; then
 		mkdir -p "$dest"; cp -a "$wd/squashfs-root/." "$dest/"
 		rm -rf "$wd"
