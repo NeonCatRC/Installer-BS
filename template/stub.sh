@@ -100,6 +100,22 @@ _bs_cache_dir() {
 	printf '%s/installer-bs/%s-%s' "${XDG_CACHE_HOME:-$HOME/.cache}" "${MF[name]}" "${MF[version]}"
 }
 
+# _bs_mf_get FILE KEY — one value from an unpacked manifest (first match, trimmed).
+_bs_mf_get() { sed -n "/^[[:space:]]*$2[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*\$//;p;q;}" "$1"; }
+
+# The most recently used isolated home left by another version of this package
+# in the run cache, if any (so a version bump keeps the user's settings).
+_bs_prev_home() {
+	local cur="$1" d best=""
+	for d in "${cur%/*}/${MF[name]}"-*/; do
+		d="${d%/}"
+		[[ "$d" != "$cur" && -d "$d/home" && -f "$d/manifest" ]] || continue
+		[[ "$(_bs_mf_get "$d/manifest" name)" == "${MF[name]}" ]] || continue
+		if [[ -z "$best" || "$d/home" -nt "$best" ]]; then best="$d/home"; fi
+	done
+	printf '%s' "$best"
+}
+
 # Set up PATH / bundled libs / optional home isolation, given the app dir.
 _bs_setup_env() {
 	local dir="$1"
@@ -184,14 +200,31 @@ _bs_run() {
 	if [[ ! -e "$cache/.bs-ok" || "$(cat "$cache/.bs-ok" 2>/dev/null)" != "$id" ]]; then
 		mkdir -p "${cache%/*}"
 		local tmp; tmp="$(mktemp -d "$cache.tmp.XXXXXX")"
+		_BS_TMP+=("$tmp")
 		_bs_extract_all "$tmp"
 		printf '%s\n' "$id" > "$tmp/.bs-ok"
+		# An isolated home is the user's data, not payload: carry it over when a
+		# rebuilt package replaces a stale extraction, and start a new version
+		# from a copy of the previous version's home.
+		if [[ -d "$cache/home" ]]; then
+			rm -rf -- "${tmp:?}/home"; mv -- "$cache/home" "$tmp/home"
+		elif [[ "${MF[isolate_home]:-false}" == true ]]; then
+			local prev; prev="$(_bs_prev_home "$cache")"
+			if [[ -n "$prev" ]]; then
+				rm -rf -- "${tmp:?}/home"; cp -a -- "$prev" "$tmp/home"
+				printf 'bs: starting from a copy of the isolated home in %s\n' "${prev%/home}" >&2
+			fi
+		fi
 		# Publish atomically (rename), so concurrent first runs never see a
-		# half-extracted tree. If another process won the race, use its copy.
+		# half-extracted tree. If another process won the race, use its copy
+		# (but keep the home we carried, if it has none).
 		if [[ -e "$cache" ]]; then
 			if mv -- "$cache" "$cache.old.$$" 2>/dev/null; then rm -rf -- "$cache.old.$$"; fi
 		fi
-		mv -T -- "$tmp" "$cache" 2>/dev/null || rm -rf -- "$tmp"
+		if ! mv -T -- "$tmp" "$cache" 2>/dev/null; then
+			if [[ -d "$tmp/home" && ! -e "$cache/home" ]]; then mv -- "$tmp/home" "$cache/home"; fi
+			rm -rf -- "$tmp"
+		fi
 	fi
 	local exe="$cache/${MF[exec]}"
 	[[ -e "$exe" ]] || _bs_die "executable not found in package: ${MF[exec]}"
@@ -299,10 +332,9 @@ _bs_write_launcher() {
 # package. Anything else (a vendor's /opt/<name>, a folder the user made) is
 # never replaced or removed.
 _bs_is_ours() {
-	local dir="$1" n
+	local dir="$1"
 	[[ -f "$dir/manifest" && -f "$dir/.bs-files" ]] || return 1
-	n="$(sed -n '/^[[:space:]]*name[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*$//;p;q;}' "$dir/manifest")"
-	[[ "$n" == "${MF[name]}" ]]
+	[[ "$(_bs_mf_get "$dir/manifest" name)" == "${MF[name]}" ]]
 }
 
 # _bs_need_write DIR HINT — a clear error instead of a pile of "Permission denied".
@@ -418,7 +450,7 @@ _bs_install() {
 	# ones), carry its isolated home (user data) over, swap the new tree in.
 	local oldver=""
 	if [[ -n "$old" ]]; then
-		oldver="$(sed -n '/^[[:space:]]*version[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*$//;p;q;}' "$old/manifest")"
+		oldver="$(_bs_mf_get "$old/manifest" version)"
 		while IFS= read -r f; do [[ -z "$f" ]] || rm -f -- "$f"; done < "$old/.bs-files"
 		if [[ -d "$old/home" ]]; then rm -rf -- "${stage:?}/home"; mv -- "$old/home" "$stage/home"; fi
 		local trash="$BS_DATADIR.bs-old.$$"

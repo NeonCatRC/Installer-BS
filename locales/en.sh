@@ -67,6 +67,8 @@ declare -gA BS_STR_EN=(
 	[uninstall_done]="uninstalled %s"
 	[cache_empty]="cache is empty — nothing extracted, nothing hoarded"
 	[cache_confirm]="Remove these %s cache dir(s)?"
+	[cache_has_home]="(+ app data: home/)"
+	[cache_home_warn]="%s of them hold an isolated home (app settings/saves) — it is deleted too"
 	[cache_cancelled]="cache clean cancelled"
 	[cache_cleaned]="removed %s cache dir(s)"
 )

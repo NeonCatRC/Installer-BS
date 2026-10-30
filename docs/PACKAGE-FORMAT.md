@@ -149,7 +149,14 @@ The cache is keyed on the manifest's `build_id` (stored in the dir's `.bs-ok`):
 a rebuilt package with the same name-version re-extracts instead of running
 stale files. Extraction goes to a temp dir and is published with an atomic
 rename, so concurrent first runs never see a half-extracted tree. Inspect and
-prune the caches with `bs cache [list|clean]`.
+prune the caches with `bs cache [list|clean [NAME]]` (`NAME` matches the
+package name recorded in each cache's manifest, so `clean foo` spares `foo-bar`).
+
+With `isolate_home = true` the portable app's home is `<cache>/home`. It is user
+data, not payload: a re-extraction (rebuilt package, new `build_id`) moves it
+into the fresh tree, and a new version starts from a **copy** of the most
+recently used home of another version (the old version keeps its own).
+`bs cache` marks such dirs, and `bs cache clean` warns before deleting them.
 
 `--install` (user, default — no root):
 ```

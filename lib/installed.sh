@@ -96,6 +96,14 @@ installed::info_name() {
 	return "$found"
 }
 
+# installed::_cache_name DIR — package name recorded in a run-cache dir ('' if none).
+# Matching on it (not on the dir name) keeps `clean foo` away from foo-bar-*.
+installed::_cache_name() {
+	[[ -f "$1/manifest" ]] || return 0
+	manifest::parse "$1/manifest" >/dev/null 2>&1 || return 0
+	printf '%s' "${BS_MANIFEST[name]:-}"
+}
+
 # installed::cache [list|clean [NAME]] — the portable-run extraction caches
 # accumulate one dir per name-version forever; let the user see and drop them.
 installed::cache() {
@@ -104,29 +112,37 @@ installed::cache() {
 	local root="${XDG_CACHE_HOME:-$HOME/.cache}/installer-bs"
 	case "$cmd" in
 		list)
-			local d any=0
+			local d any=0 note
 			if [[ -d "$root" ]]; then
 				for d in "$root"/*/; do
 					d="${d%/}"
 					[[ -d "$d" ]] || continue
-					printf '%-10s %s\n' "$(du -sh -- "$d" 2>/dev/null | cut -f1)" "$d"
+					note=""; [[ -d "$d/home" ]] && note="  $(i18n::t cache_has_home)"
+					printf '%-10s %s%s\n' "$(du -sh -- "$d" 2>/dev/null | cut -f1)" "$d" "$note"
 					any=1
 				done
 			fi
 			((any)) || ui::info "$(i18n::t cache_empty)"
 			;;
 		clean)
-			local name="${1:-}" d
+			local name="${1:-}" d homes=0
 			local -a targets=()
+			if [[ -n "$name" ]] && ! manifest::valid_name "$name"; then
+				ui::error "$(i18n::t err_bad_name "$name")"; return 2
+			fi
 			if [[ -d "$root" ]]; then
-				if [[ -n "$name" ]]; then
-					for d in "$root/$name"-*/; do [[ -d "$d" ]] && targets+=("${d%/}"); done
-				else
-					for d in "$root"/*/; do [[ -d "$d" ]] && targets+=("${d%/}"); done
-				fi
+				for d in "$root"/*/; do
+					d="${d%/}"
+					[[ -d "$d" ]] || continue
+					if [[ -n "$name" && "$(installed::_cache_name "$d")" != "$name" ]]; then continue; fi
+					targets+=("$d")
+					if [[ -d "$d/home" ]]; then homes=$((homes + 1)); fi
+				done
 			fi
 			((${#targets[@]})) || { ui::info "$(i18n::t cache_empty)"; return 0; }
 			printf '%s\n' "${targets[@]}"
+			# An isolated home is app data (settings, saves), not a disposable cache.
+			((homes == 0)) || ui::warn "$(i18n::t cache_home_warn "$homes")"
 			ui::confirm "$(i18n::t cache_confirm "${#targets[@]}")" \
 				|| { ui::info "$(i18n::t cache_cancelled)"; return 1; }
 			rm -rf -- "${targets[@]}"

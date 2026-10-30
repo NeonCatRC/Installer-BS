@@ -267,6 +267,35 @@ want_gone "$XDG_CACHE_HOME/installer-bs/scache-9.9" "named cache dir removed"
 want_file "$XDG_CACHE_HOME/installer-bs/hello-1.0.0" "other cache dirs survive a named clean"
 bsrun -y cache clean >/dev/null 2>&1
 want_gone "$XDG_CACHE_HOME/installer-bs/hello-1.0.0" "full clean removes the rest"
+for n in cc cc-two; do
+	mkdir -p "$WORK/$n/bin"; printf '#!/usr/bin/env bash\necho %s\n' "$n" > "$WORK/$n/bin/a"; chmod +x "$WORK/$n/bin/a"
+	printf 'name = %s\nversion = 1\narch = x86_64\nos = linux\nexec = bin/a\n' "$n" > "$WORK/$n/manifest"
+	bsrun build "$WORK/$n" -o "$WORK/$n.bs" >/dev/null 2>&1; bash "$WORK/$n.bs" >/dev/null 2>&1
+done
+bsrun -y cache clean cc >/dev/null 2>&1
+want_gone "$XDG_CACHE_HOME/installer-bs/cc-1" "clean <name> removes that package's cache"
+want_file "$XDG_CACHE_HOME/installer-bs/cc-two-1" "clean <name> spares a name that merely starts the same"
+
+printf '== portable isolated home ==\n'
+ih="$WORK/ih"; mkdir -p "$ih/bin"
+# shellcheck disable=SC2016  # $HOME must expand inside the generated app, not here
+printf '#!/usr/bin/env bash\necho run >> "$HOME/state"; wc -l < "$HOME/state"\n' > "$ih/bin/app"; chmod +x "$ih/bin/app"
+printf 'name = ih\nversion = 1\narch = x86_64\nos = linux\nexec = bin/app\nisolate_home = true\n' > "$ih/manifest"
+bsrun -y build "$ih" -o "$WORK/ih.bs" >/dev/null 2>&1
+bash "$WORK/ih.bs" >/dev/null 2>&1
+printf '# rebuilt\n' >> "$ih/bin/app"
+bsrun -y build "$ih" -o "$WORK/ih.bs" >/dev/null 2>&1
+ih_out="$(bash "$WORK/ih.bs" 2>/dev/null)"
+if [[ "$ih_out" == *2 ]]; then ok "rebuilt package keeps the isolated home"; else no "rebuilt package keeps the isolated home"; fi
+printf 'name = ih\nversion = 2\narch = x86_64\nos = linux\nexec = bin/app\nisolate_home = true\n' > "$ih/manifest"
+bsrun -y build "$ih" -o "$WORK/ih2.bs" >/dev/null 2>&1
+ih_out2="$(bash "$WORK/ih2.bs" 2>/dev/null)"
+if [[ "$ih_out2" == *3 ]]; then ok "new version starts from the previous home"; else no "new version starts from the previous home"; fi
+want_file "$XDG_CACHE_HOME/installer-bs/ih-1/home/state" "previous version keeps its own home"
+cache_ls="$(bsrun cache 2>/dev/null)"
+if contains "$cache_ls" "home/"; then ok "bs cache flags dirs holding app data"; else no "bs cache flags dirs holding app data"; fi
+bash "$WORK/ds-half.bs" >/dev/null 2>&1
+if compgen -G "$XDG_CACHE_HOME/installer-bs/ds-1.tmp.*" >/dev/null; then no "failed portable run leaves no temp dir"; else ok "failed portable run leaves no temp dir"; fi
 
 printf '== injection regression ==\n'
 evil="$WORK/evil"; mkdir -p "$evil/bin"
