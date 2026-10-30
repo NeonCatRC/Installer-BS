@@ -268,23 +268,52 @@ _bs_check() {
 	else
 		_bs_die "payload is corrupt or truncated" "re-download this package and check again"
 	fi
+	# The sidecar's first field against our own hash (`sha256sum -c` would
+	# check whatever file name the sidecar happens to list).
 	if [[ -f "$BS_SELF.sha256" ]] && command -v sha256sum >/dev/null 2>&1; then
-		if ( cd "$(dirname -- "$BS_SELF")" && sha256sum -c --status "$(basename -- "$BS_SELF").sha256" ) 2>/dev/null; then
-			printf 'sha256 sidecar ok\n'
-		else
-			_bs_die "sha256 sidecar MISMATCH — this copy is not the one that was built"
-		fi
+		local want="" got
+		read -r want _ < "$BS_SELF.sha256" || true
+		got="$(sha256sum -- "$BS_SELF" | cut -d' ' -f1)"
+		want="${want#\\}"; got="${got#\\}"
+		[[ -n "$want" && "${want,,}" == "$got" ]] \
+			|| _bs_die "sha256 sidecar MISMATCH — this copy is not the one that was built"
+		printf 'sha256 sidecar ok\n'
 	fi
+	# BS_TRUSTED_KEY pins the signer (a fingerprint); then a .sig is required.
+	local pin="${BS_TRUSTED_KEY:-}"
+	pin="${pin//[[:space:]]/}"; pin="${pin#0x}"; pin="${pin^^}"
+	[[ -z "$pin" || "$pin" =~ ^[0-9A-F]{16,40}$ ]] || _bs_die "BS_TRUSTED_KEY must be a key fingerprint (16-40 hex digits)"
 	if [[ -f "$BS_SELF.sig" ]]; then
 		if command -v gpg >/dev/null 2>&1; then
-			if gpg --verify "$BS_SELF.sig" "$BS_SELF" >/dev/null 2>&1; then
-				printf 'OpenPGP signature ok\n'
-			else
-				_bs_die "BAD OpenPGP signature — do not run this file"
-			fi
+			# gpg's machine-readable verdict: a missing public key is not a forgery.
+			local st line state=error fpr="" pri=""
+			local -a f
+			st="$(LC_ALL=C gpg --batch --status-fd 1 --verify -- "$BS_SELF.sig" "$BS_SELF" 2>/dev/null || true)"
+			while IFS= read -r line; do
+				read -r -a f <<< "$line"
+				case "${f[1]:-}" in
+					BADSIG|REVKEYSIG) state=bad; break ;;
+					NO_PUBKEY)        state=nokey; fpr="${f[2]:-}" ;;
+					VALIDSIG)         state=good; fpr="${f[2]:-}"; pri="${f[11]:-}" ;;
+				esac
+			done <<< "$st"
+			case "$state" in
+				good)
+					[[ -z "$pin" || "$fpr" == *"$pin" || "$pri" == *"$pin" ]] \
+						|| _bs_die "signed by key $fpr, not the trusted $pin — do not run this file"
+					printf 'OpenPGP signature ok (key %s)\n' "$fpr" ;;
+				nokey)
+					[[ -z "$pin" ]] || _bs_die "the signer's key $fpr is not in your keyring, so the trusted key cannot be confirmed"
+					printf "signature present, but the signer's key %s is not in your keyring — authorship not verified\n" "$fpr" ;;
+				bad) _bs_die "BAD OpenPGP signature — do not run this file" ;;
+				*)   _bs_die "gpg could not check the signature" ;;
+			esac
 		else
+			[[ -z "$pin" ]] || _bs_die "BS_TRUSTED_KEY is set, but gpg is not installed"
 			printf 'signature present, but gpg is not installed — authorship not verified\n'
 		fi
+	elif [[ -n "$pin" ]]; then
+		_bs_die "BS_TRUSTED_KEY is set, but there is no .sig beside this package"
 	fi
 	printf 'note: this checks corruption; authorship is the OpenPGP .sig, not vibes\n'
 }

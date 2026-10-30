@@ -421,6 +421,14 @@ else
 	printf '  skip: no C compiler\n'
 fi
 
+printf '== verify without a signature ==\n'
+cp "$WORK/ev.bs" "$WORK/naked.bs"
+if bsrun verify "$WORK/naked.bs" >/dev/null 2>&1; then no "verify fails when there is nothing to check"; else ok "verify fails when there is nothing to check"; fi
+# A sidecar that names another file must not vouch for this one.
+( cd "$WORK" && sha256sum dx.bs > naked.bs.sha256 )
+if bsrun verify "$WORK/naked.bs" >/dev/null 2>&1; then no "verify: a sidecar for another file does not match"; else ok "verify: a sidecar for another file does not match"; fi
+if bash "$WORK/naked.bs" --check >/dev/null 2>&1; then no "--check: a sidecar for another file does not match"; else ok "--check: a sidecar for another file does not match"; fi
+
 printf '== sign / verify ==\n'
 if command -v gpg >/dev/null 2>&1; then
 	export GNUPGHOME="$WORK/gnupg"; mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
@@ -439,6 +447,21 @@ KEY
 		if bsrun verify "$out" >/dev/null 2>&1; then ok "verify accepts a good signature"; else no "verify accepts a good signature"; fi
 		cp "$out" "$WORK/tampered.bs"; printf 'x' >> "$WORK/tampered.bs"; cp "$out.sig" "$WORK/tampered.bs.sig"
 		if bsrun verify "$WORK/tampered.bs" >/dev/null 2>&1; then no "verify rejects a tampered package"; else ok "verify rejects a tampered package"; fi
+		fpr="$(gpg --batch --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr:/{print $10; exit}')"
+		other=0123456789ABCDEF0123456789ABCDEF01234567
+		if bsrun verify "$out" -k "$fpr" >/dev/null 2>&1; then ok "verify -k accepts the expected signer"; else no "verify -k accepts the expected signer"; fi
+		if bsrun verify "$out" -k "$other" >/dev/null 2>&1; then no "verify -k rejects another signer"; else ok "verify -k rejects another signer"; fi
+		if BS_TRUSTED_KEY="$other" bash "$out" --check >/dev/null 2>&1; then no "--check honours BS_TRUSTED_KEY"; else ok "--check honours BS_TRUSTED_KEY"; fi
+		# A public key missing from the keyring means "unverified", not "forged".
+		mkdir -p "$WORK/gnupg-empty"; chmod 700 "$WORK/gnupg-empty"
+		nk_rc=0; nk_out="$(GNUPGHOME="$WORK/gnupg-empty" bsrun verify "$out" 2>&1)" || nk_rc=$?
+		if [[ "$nk_rc" -ne 0 ]] && contains "$nk_out" "not in your keyring" && ! contains "$nk_out" "BAD"; then
+			ok "verify: unknown signer is reported as unverified, not BAD"
+		else
+			no "verify: unknown signer is reported as unverified, not BAD"
+		fi
+		ck_rc=0; ck_out="$(GNUPGHOME="$WORK/gnupg-empty" bash "$out" --check 2>&1)" || ck_rc=$?
+		if [[ "$ck_rc" -eq 0 ]] && contains "$ck_out" "not in your keyring"; then ok "--check: unknown signer is a note, not a failure"; else no "--check: unknown signer is a note, not a failure"; fi
 	else
 		printf '  skip: gpg key generation failed\n'
 	fi

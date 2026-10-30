@@ -220,15 +220,28 @@ Two independent, optional sidecars — both honestly labeled:
 - `<file>.bs.sha256` (`sha256sum`): detects a corrupted/partial copy. **Not** a
   security signature. Written automatically by `bs build`. MD5 is not used anywhere.
 - `<file>.bs.sig` (OpenPGP detached, armored): real authenticity. Created by
-  `bs sign <pkg> [-k KEYID]` and checked by `bs verify <pkg>` via `gpg`. The
-  checksum proves the bytes are intact; the signature proves **who** built them.
+  `bs sign <pkg> [-k KEYID]` and checked by `bs verify <pkg> [-k FPR]` via `gpg`.
+  The checksum proves the bytes are intact; the signature proves **who** built them.
+
+`bs verify` rules:
+
+- the `.sha256` sidecar's **first field** is compared with the package's own
+  hash (the file name inside the sidecar is ignored);
+- gpg's machine-readable status decides: a missing public key is reported as
+  *not verified* (import the publisher's key), never as a bad signature;
+- without a pinned key, a valid signature by **any key in your keyring**
+  counts. Pin the publisher with `-k FINGERPRINT` or `BS_TRUSTED_KEY` (16–40 hex
+  digits): then a `.sig` is required and must be made by that key;
+- nothing to check (no `.sha256`, no `.sig`) is a **failure**, so
+  `bs verify pkg && ./pkg --install` never waves through a bare file.
 
 `./app.bs --check` is the package's own integrity self-test. It deliberately
 embeds **no** checksum (a hash stored inside the file it "protects" is the
 original's MD5 theater with extra steps): the payload is streamed through the
 decompressor, whose container checksums (xz CRC64 / gzip CRC32) catch
 corruption and truncation; the `.sha256` and `.sig` sidecars are verified too
-when they sit next to the file.
+when they sit next to the file (an unknown signer is a note, not a failure;
+with `BS_TRUSTED_KEY` set, the signature is required and must match).
 
 ## 5. Compatibility (library bundling)
 
