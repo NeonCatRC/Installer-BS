@@ -58,7 +58,7 @@ TUI двухуровневый — по способностям термина�
 
 ```sh
 ./bs make apps/installer-bs-gui/recipe
-#   ok  built installer-bs-gui-0.4.0-any.bs   (~48 KiB)
+#   ok  built installer-bs-gui-0.4.0-any.bs   (~64 KiB)
 ```
 
 Payload — это сам **bs-рантайм** (`bs` + `lib/` + `locales/` + `template/`) плюс UI-скрипт. Пакет
@@ -84,7 +84,7 @@ Payload — это сам **bs-рантайм** (`bs` + `lib/` + `locales/` + `t
 ## Проверено (Docker, `ubuntu:24.04` + `python3` для pty)
 
 - `shellcheck` чисто на лаунчере (он в lint-наборе проекта);
-- сборка `~48 KiB`, `--info` → `linux/any`;
+- сборка `~64 KiB`, `--info` → `linux/any`;
 - **rich TUI прогнан через псевдотерминал** (матрица): навигация стрелками и подсветка выбора;
   длинный список — скролл, счётчик `i/N`, полоса `▲┃▼`; `ui_confirm` (←→, дефолт «Нет»); `ui_run_log`
   (`bs info` живьём + `[exit 0]`); `ui_pick_file` (ввод пути через `read -e`); **живой ресайз**

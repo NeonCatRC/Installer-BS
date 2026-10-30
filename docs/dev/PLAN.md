@@ -98,7 +98,7 @@ Installer-BS/
 │   └── installer-bs-gui/     # GUI «Installer-BS Manager» (промоут из examples; релиз bs-gui-X.Y)
 ├── docs/
 │   ├── PACKAGE-FORMAT.md      # спецификация формата .bs и манифеста
-│   ├── ARCHITECTURE.md        # как устроен раннтайм и сборщик
+│   ├── ARCHITECTURE.md        # как устроен рантайм и сборщик
 │   ├── PORTING-FROM-SH.md     # таблица «грех оригинала -> как у нас»
 │   ├── MUSEUM.md              # «Музей ошибок прошлого автора» (RU, публичный, сатира)
 │   └── dev/                   # планы для агентов (этот каталог)
@@ -122,7 +122,7 @@ Installer-BS/
 
 ---
 
-## 3. Раннтайм пакета (template/stub.sh)
+## 3. Рантайм пакета (template/stub.sh)
 
 Самораспаковщик `.bs` при запуске:
 
@@ -180,7 +180,7 @@ Installer-BS/
 
 - **M0 — Скелет**: чистка репо от бинарь-мусора, новая структура, LICENSE+NOTICE, `.gitignore`.
 - **M1 — Ядро CLI**: `bs`, `core/ui/i18n`, локали `en/ru`. `bs --help` работает.
-- **M2 — Формат + раннтайм**: `template/stub.sh`, `manifest.sh`, спека PACKAGE-FORMAT.md.
+- **M2 — Формат + рантайм**: `template/stub.sh`, `manifest.sh`, спека PACKAGE-FORMAT.md.
 - **M3 — Сборщик**: `pack.sh` (`bs build`) + `bundle.sh`.
 - **M4 — Пример + e2e**: `examples/hello`, `tests/e2e.sh` (build→run→install→uninstall).
 - **M5 — Тексты**: README RU, docs/ (ARCHITECTURE, PORTING-FROM-SH).

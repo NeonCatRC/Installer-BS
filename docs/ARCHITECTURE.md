@@ -28,7 +28,7 @@ lib/
   installed.sh          реестр: `bs list` / `bs info <name>` / `bs uninstall <name>` по manifest+.bs-files
   platform/linux.sh     платформо-специфика за тонким интерфейсом (BSD доложить отдельным модулем)
 locales/{en,ru}.sh      таблицы строк (ассоциативные массивы)
-template/stub.sh        раннтайм пакета: префиксится к payload при сборке
+template/stub.sh        рантайм пакета: префиксится к payload при сборке
 examples/               hello / greeter (бандл .so) / xonotic (рецепт) — примеры формата
 tests/{lint.sh,e2e.sh}  shellcheck + жизненный цикл (build/run/install/uninstall/sign/verify)
 ```
@@ -63,7 +63,7 @@ tests/{lint.sh,e2e.sh}  shellcheck + жизненный цикл (build/run/inst
 sha256, `BS_NO_FETCH_CACHE=1` отключает) → проверить сумму → распаковать в staging → дальше как
 `bs build`. Компиляцию из исходников не делаем (это на пользователе/CI) — пакуем готовое.
 
-## Поток раннтайма (template/stub.sh — внутри каждого `.bs`)
+## Поток рантайма (template/stub.sh — внутри каждого `.bs`)
 
 Stub самодостаточен: package работает только с coreutils + tar (+ xz/gzip).
 
@@ -73,20 +73,30 @@ Stub самодостаточен: package работает только с core
    этот tar не автодетектит сжатие из пайпа.
 3. Прочитать встроенный `manifest` (только нужный член через `tar -xO`), распарсить как данные.
 4. Арх/ОС-страж: если пакет не под текущую `uname -m/-s` — внятный отказ (обход `BS_NO_ARCH_CHECK=1`).
+   glibc-страж: хост старее `min_glibc` или вовсе musl — внятный отказ (обход `BS_NO_GLIBC_CHECK=1`).
 5. Режим:
    - **run** (дефолт): распаковать в XDG-кэш идемпотентно (ключ — `build_id`, см. ниже), выставить
-     `PATH`/`LD_LIBRARY_PATH`, опц. `isolate_home`, `exec` приложение;
-   - **--install [--system]**: разложить по XDG (user) или `/opt`+`/usr/local` (system),
-     сгенерировать лаунчер и `.desktop` из манифеста (+ иконки hicolor, mime, man, completion),
-     записать список путей в `<appdir>/.bs-files`;
-   - **--uninstall**: прочитать `.bs-files`, удалить, снести каталог приложения;
-   - **--extract / --info / --check / --help**.
+     `PATH`/`LD_LIBRARY_PATH`, опц. `isolate_home`, `exec` приложение. При переизвлечении
+     изолированный `home/` переезжает в свежее дерево; новая версия стартует с копии прошлого;
+   - **--install [--system] [--force]**: распаковать рядом (`<appdir>.bs-new.<pid>`) и подменить
+     только после успешной распаковки — битая докачка не ломает установленное. Существующий каталог
+     трогаем, только если он наш (`manifest` + `.bs-files` с этим именем); чужие пути вне каталога
+     (лаунчер, man, completion) не перезаписываем без `--force`. Лаунчер — по `command` (дефолт —
+     имя), `.desktop` из манифеста (+ иконки hicolor, mime, man, completion), список путей — в
+     `<appdir>/.bs-files`;
+   - **--uninstall**: только для своего каталога; прочитать `.bs-files`, удалить, снести каталог;
+   - **--extract / --info / --check / --help**. `--check` сверяет `.sha256` по первому полю и
+     читает вердикт gpg машинно (нет ключа ≠ подделка; `BS_TRUSTED_KEY` пинит подписанта).
+
+Все temp-пути стаба регистрируются в `_BS_TMP` и удаляются одним `trap … EXIT`.
 
 ## Реестр установленного (lib/installed.sh)
 
 Детект по паре `manifest` + `.bs-files` в data-каталоге — без отдельной БД и без исходного `.bs`.
 `bs list` перечисляет установленное (имя/версия/scope/путь), `bs info <name>` — метаданные и список
-файлов, `bs uninstall <name> [--system]` — снятие по `.bs-files`. Чужие каталоги в `/opt` не трогаем.
+файлов, `bs uninstall <name> [--system]` — снятие по `.bs-files`. Имя — только slug пакета (никаких
+`../`), каталог должен называть этот пакет в своём манифесте; чужие каталоги в `/opt` не трогаем.
+`bs cache clean <name>` матчит имя из манифеста кэш-каталога, а не префикс имени каталога.
 
 ## Модель версий и пин пакета
 
