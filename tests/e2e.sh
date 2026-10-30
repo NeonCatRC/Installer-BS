@@ -50,6 +50,17 @@ fi
 printf '== metadata ==\n'
 info_out="$(bsrun info "$out" 2>/dev/null)"
 if contains "$info_out" "hello 1.0.0"; then ok "bs info shows name/version"; else no "bs info shows name/version"; fi
+# `bs info` must read a package as data: a stub that would run code on --info
+# stays inert.
+mline="$(grep -an '^__BS_PAYLOAD__$' "$out" | cut -d: -f1)"
+{ head -n "$((mline - 1))" "$out" | sed "s|^_bs_info() {|_bs_info() { touch '$WORK/PWNED-INFO';|"; tail -n +"$mline" "$out"; } > "$WORK/trojan.bs"
+tj_out="$(bsrun info "$WORK/trojan.bs" 2>/dev/null)"
+if contains "$tj_out" "hello 1.0.0"; then ok "bs info reads a package without its stub"; else no "bs info reads a package without its stub"; fi
+want_gone "$WORK/PWNED-INFO" "bs info never executes the package"
+bsrun build "$ROOT/examples/hello" --gzip -o "$WORK/hello-gz.bs" >/dev/null 2>&1
+gz_info="$(bsrun info "$WORK/hello-gz.bs" 2>/dev/null)"
+if contains "$gz_info" "hello 1.0.0"; then ok "bs info reads a gzip payload"; else no "bs info reads a gzip payload"; fi
+if bsrun info "$ROOT/README.md" >/dev/null 2>&1; then no "bs info rejects a non-package file"; else ok "bs info rejects a non-package file"; fi
 
 printf '== portable run ==\n'
 run_out="$(bash "$out" 2>/dev/null)"

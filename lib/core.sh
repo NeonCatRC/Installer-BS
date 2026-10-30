@@ -91,13 +91,14 @@ core::dispatch() {
 }
 
 # core::cmd_info PKG-or-NAME
-# A package file delegates to its self-contained runtime; otherwise the
-# argument is looked up as an installed package name.
+# A package file is read as data (inspect.sh) — never executed, so `bs info` is
+# safe on a file you don't trust yet. Otherwise the argument is looked up as an
+# installed package name.
 core::cmd_info() {
 	local pkg="${1:-}"
 	[[ -n "$pkg" ]] || { ui::error "$(i18n::t err_info_usage)"; return 2; }
 	if [[ -f "$pkg" ]]; then
-		bash "$pkg" --info
+		inspect::info "$pkg"
 		return
 	fi
 	installed::info_name "$pkg" && return 0

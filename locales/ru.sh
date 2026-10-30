@@ -30,6 +30,8 @@ declare -gA BS_STR_RU=(
 	[err_build_usage]="Использование: bs build <каталог> [-o out.bs] [--gzip]"
 	[err_is_recipe]="похоже на рецепт — собирай через: bs make %s"
 	[err_not_found]="Файл или каталог не найден: %s"
+	[err_not_package]="это не пакет Installer-BS (нет читаемого payload): %s"
+	[err_need_tool]="чтобы прочитать пакет, нужен %s (установи его)"
 
 	[build_done]="собрано %s"
 	[build_size]="размер: %s"

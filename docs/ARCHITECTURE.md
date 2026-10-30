@@ -15,10 +15,12 @@
 ```
 bs                      точка входа: резолвит свой каталог, source модулей, core::dispatch "$@"
 lib/
-  core.sh               детект платформы (единственный), разбор глобальных флагов, диспетчер команд
+  core.sh               детект платформы (единственный), разбор глобальных флагов, диспетчер команд,
+                        единый реестр temp-путей + один trap EXIT
   ui.sh                 вывод (цвет авто-гаснет вне TTY/NO_COLOR), info/ok/warn/error, confirm
-  i18n.sh               загрузка локали по $LANG, английский — фолбэк-база; i18n::t по ключу
+  i18n.sh               загрузка локали (LC_ALL > LC_MESSAGES > LANG), английский — фолбэк-база; i18n::t
   manifest.sh           парсер манифеста как ДАННЫХ (без eval/source) + валидация
+  inspect.sh            `bs info <file.bs>`: манифест из payload как данные — пакет НЕ запускается
   pack.sh               `bs build`: каталог + манифест -> .bs
   bundle.sh             сбор .so через ldd (ELF, нативный хост), exclude базового libc/loader
   recipe.sh             `bs make`: рецепт (source_type tar/zip/deb) -> staging -> pack

@@ -17,8 +17,14 @@ manifest::_trim() {
 # Fills BS_MANIFEST from `key = value` lines. Comments (#) and blanks ignored.
 # Values are taken verbatim and never executed: shell metacharacters stay inert.
 manifest::parse() {
-	local file="$1" line key val
+	local file="$1"
 	[[ -f "$file" ]] || { ui::error "manifest not found: $file"; return 1; }
+	manifest::parse_stream < "$file"
+}
+
+# manifest::parse_stream — the same, reading the manifest from stdin.
+manifest::parse_stream() {
+	local line key val
 	BS_MANIFEST=()
 	while IFS= read -r line || [[ -n "$line" ]]; do
 		line="${line%$'\r'}"                       # tolerate CRLF
@@ -28,7 +34,8 @@ manifest::parse() {
 		key="$(manifest::_trim "${line%%=*}")"
 		val="$(manifest::_trim "${line#*=}")"
 		[[ -n "$key" ]] && BS_MANIFEST["$key"]="$val"
-	done < "$file"
+	done
+	return 0
 }
 
 # manifest::valid_name NAME — the package-name slug. Shared by the builder and the

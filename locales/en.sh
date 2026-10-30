@@ -30,6 +30,8 @@ declare -gA BS_STR_EN=(
 	[err_build_usage]="Usage: bs build <src-dir> [-o out.bs] [--gzip]"
 	[err_is_recipe]="that looks like a recipe — build it with: bs make %s"
 	[err_not_found]="File or directory not found: %s"
+	[err_not_package]="not an Installer-BS package (no readable payload): %s"
+	[err_need_tool]="%s is needed to read this package (install it)"
 
 	[build_done]="built %s"
 	[build_size]="size: %s"
