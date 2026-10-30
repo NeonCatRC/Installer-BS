@@ -19,10 +19,13 @@ maintainer   =
 homepage     =
 
 # Extra executables: one launcher per basename at install time.
+# Launcher name when users type something other than the package name
+# (ripgrep -> rg); the bash completion is installed under it too. Default: name.
+# command         = example
 # extra_exec      = bin/example-tool bin/example-cli
 # MIME types for the .desktop entry (";"-separated, ";"-terminated).
 # mime_types      = text/x-example;
-# Bash completion file inside the payload, installed as completions/<name>.
+# Bash completion file inside the payload, installed as completions/<command>.
 # bash_completion = share/completions/example.bash
 
 # build_id is appended automatically by `bs build` (content hash; cache key).

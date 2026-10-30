@@ -38,6 +38,7 @@ inspect::info() {
 	[[ -n "${M[pretty_name]:-}" ]] && printf '  name        %s\n' "${M[pretty_name]}"
 	[[ -n "${M[comment]:-}" ]]     && printf '  comment     %s\n' "${M[comment]}"
 	printf '  exec        %s\n' "${M[exec]}"
+	[[ -n "${M[command]:-}" ]]     && printf '  command     %s\n' "${M[command]}"
 	[[ -n "${M[extra_exec]:-}" ]]  && printf '  extra_exec  %s\n' "${M[extra_exec]}"
 	[[ -n "${M[categories]:-}" ]]  && printf '  categories  %s\n' "${M[categories]}"
 	[[ -n "${M[mime_types]:-}" ]]  && printf '  mime_types  %s\n' "${M[mime_types]}"

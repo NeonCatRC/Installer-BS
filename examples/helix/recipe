@@ -18,6 +18,7 @@ version=25.07.1
 arch=x86_64
 os=linux
 exec=bin/hx
+command=hx            # the upstream command name (and its completion)
 comment="A post-modern modal text editor"
 categories="Utility;TextEditor;Development;ConsoleOnly;"
 terminal=true

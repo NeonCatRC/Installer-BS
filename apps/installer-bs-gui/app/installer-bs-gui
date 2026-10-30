@@ -678,21 +678,24 @@ verify_flow() {
 # Each action menu loops: an action returns to the SAME package page, not the
 # main menu, so the user need not re-pick the file/package after Info etc.
 installed_flow() {
-	local sel name scope path act bindir
+	local sel name scope path act bindir cmd
 	while true; do
 		sel="$(ui_pick_pkg)" || return
 		[[ -n "$sel" ]] || return
 		IFS='|' read -r name scope path <<< "$sel"
 		local -a sysflag=(); [[ "$scope" == system ]] && sysflag=(--system)
 		bindir="$HOME/.local/bin"; [[ "$scope" == system ]] && bindir="/usr/local/bin"
+		# The launcher is named by the manifest's `command` (rg for ripgrep), default: the name.
+		cmd="$(sed -n '/^[[:space:]]*command[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*$//;p;q;}' "$path/manifest" 2>/dev/null)"
+		cmd="${cmd:-$name}"
 		while true; do
 			act="$(ui_menu "$name ($scope)" "$(t run)" "$(t info)" "$(t uninstall)" "$(t back)")" || break
 			case "$act" in
 				"$(t run)")
-					if [[ -x "$bindir/$name" ]]; then
-						setsid "$bindir/$name" >/dev/null 2>&1 & printf '%s\n' "$(t launched)" | ui_message "$name"
+					if [[ -x "$bindir/$cmd" ]]; then
+						setsid "$bindir/$cmd" >/dev/null 2>&1 & printf '%s\n' "$(t launched)" | ui_message "$name"
 					else
-						printf '%s %s\n' "$(t run_missing)" "$bindir/$name" | ui_message "$name"
+						printf '%s %s\n' "$(t run_missing)" "$bindir/$cmd" | ui_message "$name"
 					fi ;;
 				"$(t info)") gui_render_info "$name" "$(t "scope_$scope")" "$path" installed < "$path/manifest" ;;
 				"$(t uninstall)")

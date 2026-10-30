@@ -109,8 +109,9 @@ rejected by `bs build`.
 | `icon_size`    | `256`     | raster icon size (hicolor `NxN`); svg goes to `scalable` |
 | `terminal`     | `false`   | `Terminal=` in the `.desktop`                      |
 | `mime_types`   | —         | `MimeType=` in the `.desktop` (`;`-separated/terminated) |
-| `extra_exec`   | —         | space-separated extra executables; one launcher per basename |
-| `bash_completion` | —      | completion file inside the payload, installed as `completions/<name>` |
+| `command`      | = `name`  | name of the main launcher, e.g. `rg` for package `ripgrep` (same charset as `name`) |
+| `extra_exec`   | —         | space-separated extra executables; one launcher per basename (must differ from `command`) |
+| `bash_completion` | —      | completion file inside the payload, installed as `completions/<command>` (bash-completion loads it by command name) |
 | `bundle_libs`  | `false`   | builder collects non-system `.so` via `ldd` (main + extra execs) |
 | `isolate_home` | `false`   | runtime redirects `HOME`/`XDG_*` into the app dir  |
 | `min_glibc`    | —         | minimum host glibc (e.g. `2.31`); auto-detected by `bs build` |
@@ -168,12 +169,12 @@ recently used home of another version (the old version keeps its own).
 `--install` (user, default — no root):
 ```
 ${XDG_DATA_HOME:-~/.local/share}/installer-bs/<name>/      # payload
-~/.local/bin/<name>                                        # generated launcher (+ one per extra_exec basename)
+~/.local/bin/<command>                                     # generated launcher, command defaults to name (+ one per extra_exec basename)
 ${XDG_DATA_HOME:-~/.local/share}/applications/<name>.desktop
 ${XDG_DATA_HOME:-~/.local/share}/icons/hicolor/scalable/apps/<name>.svg   # svg icon
 ${XDG_DATA_HOME:-~/.local/share}/icons/hicolor/<N>x<N>/apps/<name>.<ext>  # raster icon (icon_size)
 ${XDG_DATA_HOME:-~/.local/share}/man/man<N>/...            # links to payload share/man pages
-${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/<name>  # if bash_completion set
+${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/<command>  # if bash_completion set
 <appdir>/.bs-files                                         # paths to remove on uninstall
 ```
 

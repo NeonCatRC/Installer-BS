@@ -12,6 +12,7 @@ version=15.1.0
 arch=x86_64
 os=linux
 exec=bin/rg
+command=rg            # users type rg; the completion is named after it too
 comment="Recursively search directories for a regex pattern"
 categories="Utility;ConsoleOnly;"
 terminal=true

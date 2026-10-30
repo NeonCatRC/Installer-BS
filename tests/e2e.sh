@@ -263,6 +263,25 @@ want_gone "$XDG_DATA_HOME/icons/hicolor/scalable/apps/dx.svg" "uninstall removes
 want_gone "$XDG_DATA_HOME/man/man1/dx.1" "uninstall removes the man link"
 want_gone "$XDG_DATA_HOME/bash-completion/completions/dx" "uninstall removes the completion"
 
+printf '== command (launcher name != package name) ==\n'
+# ripgrep-style: the package is "ripgrepx", users type "rgx"; bash-completion
+# looks up completions/<command>, so the file must be named after it too.
+cm="$WORK/cm"; mkdir -p "$cm/bin" "$cm/share"
+printf '#!/usr/bin/env bash\necho cm ran\n' > "$cm/bin/rgx"; chmod +x "$cm/bin/rgx"
+printf 'complete -W "x" rgx\n' > "$cm/share/rgx.bash"
+printf 'name = ripgrepx\nversion = 1\narch = x86_64\nos = linux\nexec = bin/rgx\ncommand = rgx\nbash_completion = share/rgx.bash\n' > "$cm/manifest"
+bsrun build "$cm" -o "$WORK/cm.bs" >/dev/null 2>&1
+bash "$WORK/cm.bs" --install >/dev/null 2>&1
+cm_out="$(bash "$HOME/.local/bin/rgx" 2>/dev/null)"
+if contains "$cm_out" "cm ran"; then ok "launcher is named by command"; else no "launcher is named by command"; fi
+want_gone "$HOME/.local/bin/ripgrepx" "no launcher under the package name"
+want_file "$XDG_DATA_HOME/bash-completion/completions/rgx" "completion is named by command"
+file_has "^Exec=\"$HOME/.local/bin/rgx\"" "$XDG_DATA_HOME/applications/ripgrepx.desktop" "desktop entry runs the command launcher"
+bash "$WORK/cm.bs" --uninstall >/dev/null 2>&1
+want_gone "$HOME/.local/bin/rgx" "uninstall removes the command launcher"
+printf 'name = ripgrepx\nversion = 1\narch = x86_64\nos = linux\nexec = bin/rgx\ncommand = rgx\nextra_exec = bin/rgx\n' > "$cm/manifest"
+if bsrun -y build "$cm" -o "$WORK/cm2.bs" >/dev/null 2>&1; then no "extra_exec colliding with command is rejected"; else ok "extra_exec colliding with command is rejected"; fi
+
 printf '== extra_exec + clean upgrade ==\n'
 up="$WORK/up"; mkdir -p "$up/bin"
 printf '#!/usr/bin/env bash\necho upapp v1\n' > "$up/bin/upapp"; chmod +x "$up/bin/upapp"

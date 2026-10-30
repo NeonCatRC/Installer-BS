@@ -324,6 +324,7 @@ _bs_info() {
 	[[ -n "${MF[pretty_name]:-}" ]] && printf '  name        %s\n' "${MF[pretty_name]}"
 	[[ -n "${MF[comment]:-}" ]]     && printf '  comment     %s\n' "${MF[comment]}"
 	printf '  exec        %s\n' "${MF[exec]}"
+	[[ -n "${MF[command]:-}" ]]     && printf '  command     %s\n' "${MF[command]}"
 	[[ -n "${MF[extra_exec]:-}" ]]  && printf '  extra_exec  %s\n' "${MF[extra_exec]}"
 	[[ -n "${MF[categories]:-}" ]]  && printf '  categories  %s\n' "${MF[categories]}"
 	[[ -n "${MF[mime_types]:-}" ]]  && printf '  mime_types  %s\n' "${MF[mime_types]}"
@@ -444,7 +445,9 @@ _bs_install() {
 
 	# Plan every path created outside the app dir before touching any of them.
 	local -a files=() extras=() man_src=() man_dst=()
-	local launcher="$BS_BINDIR/$name" desktop="$BS_APPSDIR/$name.desktop" x
+	# The main launcher is named by `command` (e.g. rg for ripgrep), default: the name.
+	local cmd="${MF[command]:-$name}"
+	local launcher="$BS_BINDIR/$cmd" desktop="$BS_APPSDIR/$name.desktop" x
 	files+=("$launcher")
 	[[ -n "${MF[extra_exec]:-}" ]] && read -r -a extras <<< "${MF[extra_exec]}"
 	for x in "${extras[@]}"; do files+=("$BS_BINDIR/${x##*/}"); done
@@ -475,10 +478,11 @@ _bs_install() {
 		files+=("${man_dst[@]}")
 	fi
 
-	# Bash completion (manifest bash_completion: path inside the payload).
+	# Bash completion (manifest bash_completion: path inside the payload). It is
+	# named after the command: bash-completion loads completions/<cmd> lazily.
 	local comp=""
 	if [[ -n "${MF[bash_completion]:-}" && -e "$stage/${MF[bash_completion]}" ]]; then
-		comp="$BS_COMPDIR/$name"
+		comp="$BS_COMPDIR/$cmd"
 		files+=("$comp")
 	fi
 
@@ -566,7 +570,7 @@ _bs_install() {
 	printf 'No /portsoft was created in your filesystem root. XDG only.\n'
 	case ":$PATH:" in
 		*":$BS_BINDIR:"*) ;;
-		*) printf 'note: %s is not on your PATH — add it to run %s by name\n' "$BS_BINDIR" "$name" ;;
+		*) printf 'note: %s is not on your PATH — add it to run %s by name\n' "$BS_BINDIR" "$cmd" ;;
 	esac
 }
 

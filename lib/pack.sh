@@ -86,11 +86,11 @@ pack::build() {
 
 	# extra_exec: space-separated extra executables. Each must exist; their
 	# basenames become launcher names at install time, so they must be unique
-	# and must not collide with the package name (= the main launcher).
+	# and must not collide with the main launcher (command, default: the name).
 	local -a extras=()
 	if [[ -n "${BS_MANIFEST[extra_exec]:-}" ]]; then
 		read -r -a extras <<< "${BS_MANIFEST[extra_exec]}"
-		local x seen=" $name "
+		local x seen=" ${BS_MANIFEST[command]:-$name} "
 		for x in "${extras[@]}"; do
 			[[ -e "$src/$x" ]] || { ui::error "extra_exec not found in source: $x"; return 1; }
 			local base="${x##*/}"

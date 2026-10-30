@@ -55,6 +55,7 @@ terminal     = false
 bundle_libs  = false           # true → собрать .so через ldd (см. Путь 3)
 isolate_home = false           # true → конфиги приложения держать внутри пакета
 
+# command         = myapp            # имя лаунчера, если не совпадает с name (ripgrep → rg)
 # extra_exec      = bin/my-tool      # доп. бинари: лаунчер на каждый basename
 # mime_types      = text/x-my;       # MimeType= в .desktop
 # bash_completion = share/completions/my-app.bash

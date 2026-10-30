@@ -5,7 +5,7 @@
 # authored by the packager — trusted, like a PKGBUILD — sourced in a scoped way.
 #
 # A recipe sets: name, version, arch, os, exec (required) and optionally
-# pretty_name, comment, categories, icon, terminal, bundle_libs, isolate_home.
+# command, pretty_name, comment, categories, icon, terminal, bundle_libs, isolate_home.
 # To obtain the files it either:
 #   - declares source_url + source_type (appimage|tar|file) [+ source_sha256], or
 #   - defines a prepare() function that populates $pkgdir (using bs_fetch etc.).
@@ -146,6 +146,7 @@ recipe::_write_manifest() {
 		printf 'arch = %s\n'    "$arch"
 		printf 'os = %s\n'      "$os"
 		printf 'exec = %s\n'    "$exec"
+		[[ -n "${command:-}" ]]     && printf 'command = %s\n'     "$command"
 		[[ -n "${pretty_name:-}" ]] && printf 'pretty_name = %s\n' "$pretty_name"
 		[[ -n "${comment:-}" ]]     && printf 'comment = %s\n'     "$comment"
 		[[ -n "${categories:-}" ]]  && printf 'categories = %s\n'  "$categories"
@@ -213,7 +214,7 @@ recipe::run() {
 # set them via dynamic scope.
 recipe::_build() {
 	local work="$1" recipe="$2" out="$3"
-	local name="" version="" arch="" os="" exec="" pretty_name="" comment=""
+	local name="" version="" arch="" os="" exec="" command="" pretty_name="" comment=""
 	local categories="" icon="" icon_size="" terminal="" bundle_libs="" isolate_home=""
 	local extra_exec="" mime_types="" bash_completion=""
 	local source_url="" source_sha256="" source_type="" min_glibc=""

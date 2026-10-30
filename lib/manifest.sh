@@ -57,6 +57,11 @@ manifest::validate() {
 		ui::error "invalid name '${BS_MANIFEST[name]}' (use lowercase a-z0-9._-)"
 		return 1
 	fi
+	# command: the main launcher's name (defaults to name), a file in a bin dir.
+	if [[ -n "${BS_MANIFEST[command]:-}" ]] && ! manifest::valid_name "${BS_MANIFEST[command]}"; then
+		ui::error "invalid command '${BS_MANIFEST[command]}' (use lowercase a-z0-9._-)"
+		return 1
+	fi
 	# version/arch/os end up in file and cache-dir names: no spaces, no slashes.
 	if [[ ! "${BS_MANIFEST[version]}" =~ ^[A-Za-z0-9][A-Za-z0-9._+~-]*$ ]]; then
 		ui::error "invalid version '${BS_MANIFEST[version]}' (use A-Za-z0-9._+~-, no spaces or slashes)"
