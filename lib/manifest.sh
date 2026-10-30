@@ -31,6 +31,10 @@ manifest::parse() {
 	done < "$file"
 }
 
+# manifest::valid_name NAME — the package-name slug. Shared by the builder and the
+# installed-package registry, so a name can never carry a path into `rm -rf`.
+manifest::valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; }
+
 # manifest::validate
 # Ensures required fields are present and the name is a safe slug.
 manifest::validate() {
@@ -42,7 +46,7 @@ manifest::validate() {
 		ui::error "manifest is missing required field(s): ${missing[*]}"
 		return 1
 	fi
-	if [[ ! "${BS_MANIFEST[name]}" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
+	if ! manifest::valid_name "${BS_MANIFEST[name]}"; then
 		ui::error "invalid name '${BS_MANIFEST[name]}' (use lowercase a-z0-9._-)"
 		return 1
 	fi

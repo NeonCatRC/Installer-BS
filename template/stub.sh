@@ -15,6 +15,15 @@ _bs_die() {
 	exit 1
 }
 
+# Temp paths are registered here and removed on any exit (error or signal), so
+# a failed extraction never leaves a half-written tree behind.
+_BS_TMP=()
+# shellcheck disable=SC2317  # invoked via the EXIT trap
+_bs_cleanup() { ((${#_BS_TMP[@]})) && rm -rf -- "${_BS_TMP[@]}"; return 0; }
+trap _bs_cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # --- payload location -------------------------------------------------------
 # The marker is matched only as a whole line, so the reference to it inside this
 # function's source does not match. grep -m1 stops at the marker and never scans
@@ -264,9 +273,12 @@ _bs_paths() {
 }
 
 # Write a launcher that references the fixed install dir (this is installed, not
-# portable); %q keeps the path safe. No sed-injection, no paths baked by find+sed.
+# portable); %q keeps both paths safe. No sed-injection, no paths baked by find+sed.
+# The old file is removed first, so a symlink in its place is replaced, never
+# written through.
 _bs_write_launcher() {
 	local file="$1" exec_rel="$2"
+	rm -f -- "$file"
 	# shellcheck disable=SC2016  # these refs must stay literal; they expand in the generated launcher
 	{
 		printf '#!/usr/bin/env bash\n'
@@ -278,59 +290,83 @@ _bs_write_launcher() {
 			printf 'export HOME="$APPDIR/home"; mkdir -p "$HOME"\n'
 			printf 'export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"\n'
 		fi
-		printf 'exec "$APPDIR/%s" "$@"\n' "$exec_rel"
+		printf 'exec "$APPDIR"/%q "$@"\n' "$exec_rel"
 	} > "$file"
 	chmod +x "$file"
 }
 
+# An existing app dir is ours only if it carries our marker pair AND names this
+# package. Anything else (a vendor's /opt/<name>, a folder the user made) is
+# never replaced or removed.
+_bs_is_ours() {
+	local dir="$1" n
+	[[ -f "$dir/manifest" && -f "$dir/.bs-files" ]] || return 1
+	n="$(sed -n '/^[[:space:]]*name[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*$//;p;q;}' "$dir/manifest")"
+	[[ "$n" == "${MF[name]}" ]]
+}
+
+# _bs_need_write DIR HINT — a clear error instead of a pile of "Permission denied".
+_bs_need_write() {
+	mkdir -p -- "$1" 2>/dev/null || true
+	[[ -w "$1" ]] || _bs_die "no write access to $1" "$2"
+}
+
+_bs_refresh_menus() {
+	if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$BS_APPSDIR" >/dev/null 2>&1 || true; fi
+	if command -v gtk-update-icon-cache  >/dev/null 2>&1; then gtk-update-icon-cache -q "$BS_ICONDIR/hicolor" >/dev/null 2>&1 || true; fi
+}
+
 _bs_install() {
-	local system=false
-	[[ "${1:-}" == --system ]] && { system=true; shift; }
+	local system=false force=false
+	while (($#)); do
+		case "$1" in
+			--system) system=true ;;
+			--force)  force=true ;;
+			*) _bs_die "unknown --install option: $1" "usage: --install [--system] [--force]" ;;
+		esac
+		shift
+	done
 	_bs_load_manifest
 	_bs_assert_platform
 	_bs_assert_glibc
-	local name="${MF[name]}"
+	local name="${MF[name]}" self again="--install"
+	self="$(basename -- "$BS_SELF")"
+	[[ "$system" == true ]] && again+=" --system"
 	_bs_paths "$name" "$system"
 
-	# Upgrade path: an existing install is replaced cleanly — the old version's
-	# recorded files and payload go away (no orphans from removed files), but
-	# the isolated home with the user's data survives.
-	if [[ -d "$BS_DATADIR" ]]; then
-		local oldver="" f
-		oldver="$(sed -n 's/^[[:space:]]*version[[:space:]]*=[[:space:]]*//p' "$BS_DATADIR/manifest" 2>/dev/null | head -1)" || true
-		if [[ -f "$BS_DATADIR/.bs-files" ]]; then
-			while IFS= read -r f; do [[ -z "$f" ]] || rm -f -- "$f"; done < "$BS_DATADIR/.bs-files"
-		fi
-		local keep="$BS_DATADIR.bs-home-keep.$$"
-		[[ -d "$BS_DATADIR/home" ]] && mv -- "$BS_DATADIR/home" "$keep"
-		rm -rf -- "$BS_DATADIR"
-		mkdir -p "$BS_DATADIR"
-		[[ -d "$keep" ]] && mv -- "$keep" "$BS_DATADIR/home"
-		[[ -n "$oldver" ]] && printf 'replacing installed %s %s\n' "$name" "$oldver"
+	# A system install is shared by every user: an isolated home inside it would
+	# be either unwritable or one HOME for all of them.
+	if [[ "$system" == true && "${MF[isolate_home]:-false}" == true ]]; then
+		_bs_die "this package keeps its data in an isolated home, which a system-wide install cannot give each user" \
+			"install it per user instead: ./$self --install"
+	fi
+	_bs_need_write "${BS_DATADIR%/*}" "a system-wide install needs root: sudo ./$self --install --system"
+
+	local old=""
+	if [[ -e "$BS_DATADIR" || -L "$BS_DATADIR" ]]; then
+		_bs_is_ours "$BS_DATADIR" || _bs_die "refusing to replace $BS_DATADIR: it is not an Installer-BS install of $name" \
+			"move it away (or remove it yourself), then install again"
+		old="$BS_DATADIR"
 	fi
 
-	mkdir -p "$BS_DATADIR" "$BS_BINDIR" "$BS_APPSDIR"
-	_bs_extract_all "$BS_DATADIR"
+	# Unpack beside the target first: a corrupt or truncated download fails
+	# here, while the installed version (if any) is still intact.
+	local stage="$BS_DATADIR.bs-new.$$"
+	_BS_TMP+=("$stage")
+	mkdir -p -- "$stage"
+	_bs_extract_all "$stage"
 
-	local -a files=()
-	local launcher="$BS_BINDIR/$name"
-	local desktop="$BS_APPSDIR/$name.desktop"
-	_bs_write_launcher "$launcher" "${MF[exec]}"
+	# Plan every path created outside the app dir before touching any of them.
+	local -a files=() extras=() man_src=() man_dst=()
+	local launcher="$BS_BINDIR/$name" desktop="$BS_APPSDIR/$name.desktop" x
 	files+=("$launcher")
-
-	# Extra executables (manifest extra_exec): one launcher per basename.
-	local -a extras=()
 	[[ -n "${MF[extra_exec]:-}" ]] && read -r -a extras <<< "${MF[extra_exec]}"
-	local x
-	for x in "${extras[@]}"; do
-		_bs_write_launcher "$BS_BINDIR/${x##*/}" "$x"
-		files+=("$BS_BINDIR/${x##*/}")
-	done
+	for x in "${extras[@]}"; do files+=("$BS_BINDIR/${x##*/}"); done
 
 	# Icon goes into the hicolor theme (scalable for svg, NxN for raster with
 	# icon_size, default 256), so Icon= can be the themed name, not a path.
-	local iconfile="" icon_name=""
-	if [[ -n "${MF[icon]:-}" && -e "$BS_DATADIR/${MF[icon]}" ]]; then
+	local iconfile=""
+	if [[ -n "${MF[icon]:-}" && -e "$stage/${MF[icon]}" ]]; then
 		local ext="${MF[icon]##*.}"
 		if [[ "$ext" == svg ]]; then
 			iconfile="$BS_ICONDIR/hicolor/scalable/apps/$name.svg"
@@ -338,13 +374,76 @@ _bs_install() {
 			local sz="${MF[icon_size]:-256}"
 			iconfile="$BS_ICONDIR/hicolor/${sz}x${sz}/apps/$name.$ext"
 		fi
-		mkdir -p "${iconfile%/*}"
-		cp -f -- "$BS_DATADIR/${MF[icon]}" "$iconfile"
-		icon_name="$name"
 		files+=("$iconfile")
+	fi
+	files+=("$desktop")
+
+	# Man pages: anything under share/man/man<N>/ is linked into the standard
+	# man path (man-db finds it next to the launcher's bin dir automatically).
+	local mp rel sec
+	if [[ -d "$stage/share/man" ]]; then
+		while IFS= read -r mp; do
+			rel="${mp#"$stage"/}"; sec="${rel%/*}"; sec="${sec##*/}"
+			man_src+=("$BS_DATADIR/$rel"); man_dst+=("$BS_MANDIR/$sec/${rel##*/}")
+		done < <(find "$stage/share/man" -type f -path '*/share/man/man[0-9n]/*' 2>/dev/null)
+		files+=("${man_dst[@]}")
+	fi
+
+	# Bash completion (manifest bash_completion: path inside the payload).
+	local comp=""
+	if [[ -n "${MF[bash_completion]:-}" && -e "$stage/${MF[bash_completion]}" ]]; then
+		comp="$BS_COMPDIR/$name"
+		files+=("$comp")
+	fi
+
+	# Never overwrite a path this package did not create (another package's
+	# launcher, the user's own ~/.local/bin/<x>, a hand-installed man page):
+	# --uninstall would delete it later. --force takes such paths over.
+	local -A owned=()
+	local -a clash=()
+	local f
+	if [[ -n "$old" ]]; then
+		while IFS= read -r f; do [[ -z "$f" ]] || owned["$f"]=1; done < "$old/.bs-files"
+	fi
+	for f in "${files[@]}"; do
+		if [[ -e "$f" || -L "$f" ]] && [[ -z "${owned[$f]:-}" ]]; then clash+=("$f"); fi
+	done
+	if ((${#clash[@]})) && [[ "$force" != true ]]; then
+		printf 'bs: these paths already exist and were not created by %s:\n' "$name" >&2
+		printf '    %s\n' "${clash[@]}" >&2
+		_bs_die "refusing to overwrite them" "remove them, or take them over with: ./$self $again --force"
+	fi
+
+	# Commit: drop the old version's outside files (no orphans from removed
+	# ones), carry its isolated home (user data) over, swap the new tree in.
+	local oldver=""
+	if [[ -n "$old" ]]; then
+		oldver="$(sed -n '/^[[:space:]]*version[[:space:]]*=/{s/^[^=]*=[[:space:]]*//;s/[[:space:]]*$//;p;q;}' "$old/manifest")"
+		while IFS= read -r f; do [[ -z "$f" ]] || rm -f -- "$f"; done < "$old/.bs-files"
+		if [[ -d "$old/home" ]]; then rm -rf -- "${stage:?}/home"; mv -- "$old/home" "$stage/home"; fi
+		local trash="$BS_DATADIR.bs-old.$$"
+		_BS_TMP+=("$trash")
+		mv -T -- "$old" "$trash"
+	fi
+	mv -T -- "$stage" "$BS_DATADIR"
+	# The list is written before the files exist, so an interrupted install
+	# still leaves --uninstall a complete record.
+	printf '%s\n' "${files[@]}" > "$BS_DATADIR/.bs-files"
+
+	mkdir -p -- "$BS_BINDIR" "$BS_APPSDIR"
+	_bs_write_launcher "$launcher" "${MF[exec]}"
+	for x in "${extras[@]}"; do _bs_write_launcher "$BS_BINDIR/${x##*/}" "$x"; done
+
+	local icon_name=""
+	if [[ -n "$iconfile" ]]; then
+		mkdir -p -- "${iconfile%/*}"
+		rm -f -- "$iconfile"
+		cp -- "$BS_DATADIR/${MF[icon]}" "$iconfile"
+		icon_name="$name"
 	fi
 
 	# Desktop entry generated from the manifest (Terminal defaults to false).
+	rm -f -- "$desktop"
 	{
 		printf '[Desktop Entry]\n'
 		printf 'Type=Application\n'
@@ -357,34 +456,24 @@ _bs_install() {
 		[[ -n "${MF[mime_types]:-}" ]] && printf 'MimeType=%s\n' "${MF[mime_types]}"
 		[[ -n "$icon_name" ]] && printf 'Icon=%s\n' "$icon_name"
 	} > "$desktop"
-	files+=("$desktop")
 
-	# Man pages: anything under share/man/man<N>/ is linked into the standard
-	# man path (man-db finds it next to the launcher's bin dir automatically).
-	if [[ -d "$BS_DATADIR/share/man" ]]; then
-		local mp sec
-		while IFS= read -r mp; do
-			sec="${mp%/*}"; sec="${sec##*/}"
-			mkdir -p "$BS_MANDIR/$sec"
-			ln -sf -- "$mp" "$BS_MANDIR/$sec/${mp##*/}"
-			files+=("$BS_MANDIR/$sec/${mp##*/}")
-		done < <(find "$BS_DATADIR/share/man" -type f -path '*/share/man/man[0-9n]/*' 2>/dev/null)
+	local i
+	for i in "${!man_dst[@]}"; do
+		mkdir -p -- "${man_dst[$i]%/*}"
+		ln -sfn -- "${man_src[$i]}" "${man_dst[$i]}"
+	done
+	if [[ -n "$comp" ]]; then
+		mkdir -p -- "$BS_COMPDIR"
+		ln -sfn -- "$BS_DATADIR/${MF[bash_completion]}" "$comp"
 	fi
 
-	# Bash completion (manifest bash_completion: path inside the payload).
-	if [[ -n "${MF[bash_completion]:-}" && -e "$BS_DATADIR/${MF[bash_completion]}" ]]; then
-		mkdir -p "$BS_COMPDIR"
-		ln -sf -- "$BS_DATADIR/${MF[bash_completion]}" "$BS_COMPDIR/$name"
-		files+=("$BS_COMPDIR/$name")
+	_bs_refresh_menus
+
+	if [[ -n "$oldver" ]]; then
+		printf 'replaced %s %s -> %s\n' "$name" "$oldver" "${MF[version]}"
+	else
+		printf 'installed %s %s\n' "$name" "${MF[version]}"
 	fi
-
-	# Record the paths we created outside the app dir, for a clean --uninstall.
-	printf '%s\n' "${files[@]}" > "$BS_DATADIR/.bs-files"
-
-	if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$BS_APPSDIR" >/dev/null 2>&1 || true; fi
-	if command -v gtk-update-icon-cache  >/dev/null 2>&1; then gtk-update-icon-cache -q "$BS_ICONDIR/hicolor" >/dev/null 2>&1 || true; fi
-
-	printf 'installed %s %s\n' "$name" "${MF[version]}"
 	printf '  app      %s\n' "$BS_DATADIR"
 	printf '  launcher %s\n' "$launcher"
 	printf '  menu     %s\n' "$desktop"
@@ -397,17 +486,24 @@ _bs_install() {
 
 _bs_uninstall() {
 	local system=false
-	[[ "${1:-}" == --system ]] && { system=true; shift; }
+	while (($#)); do
+		case "$1" in
+			--system) system=true ;;
+			*) _bs_die "unknown --uninstall option: $1" "usage: --uninstall [--system]" ;;
+		esac
+		shift
+	done
 	_bs_load_manifest
-	local name="${MF[name]}"
+	local name="${MF[name]}" self
+	self="$(basename -- "$BS_SELF")"
 	_bs_paths "$name" "$system"
-	[[ -d "$BS_DATADIR" ]] || _bs_die "not installed: $BS_DATADIR"
+	[[ -e "$BS_DATADIR" ]] || _bs_die "not installed: $BS_DATADIR"
+	_bs_is_ours "$BS_DATADIR" || _bs_die "refusing to remove $BS_DATADIR: it is not an Installer-BS install of $name"
+	_bs_need_write "${BS_DATADIR%/*}" "a system-wide uninstall needs root: sudo ./$self --uninstall --system"
 	local f
-	if [[ -f "$BS_DATADIR/.bs-files" ]]; then
-		while IFS= read -r f; do [[ -z "$f" ]] || rm -f -- "$f"; done < "$BS_DATADIR/.bs-files"
-	fi
-	rm -rf "$BS_DATADIR"
-	if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$BS_APPSDIR" >/dev/null 2>&1 || true; fi
+	while IFS= read -r f; do [[ -z "$f" ]] || rm -f -- "$f"; done < "$BS_DATADIR/.bs-files"
+	rm -rf -- "$BS_DATADIR"
+	_bs_refresh_menus
 	printf 'uninstalled %s\n' "$name"
 }
 
@@ -428,7 +524,8 @@ ${MF[name]:-package} ${MF[version]:-} — an Installer-BS package.
 
 Control options are recognized only as the FIRST argument; anything else is
 passed straight to the application. We install into XDG / /opt — never a folder
-in your filesystem root.
+in your filesystem root. --install never overwrites a file it did not create
+(add --force to take such files over).
 EOF
 }
 

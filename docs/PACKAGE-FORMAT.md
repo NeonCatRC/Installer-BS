@@ -121,7 +121,7 @@ passed straight to the application (so app arguments never clash).
 | invocation                       | action                                             |
 |----------------------------------|----------------------------------------------------|
 | `./app.bs [args...]`             | extract to cache (idempotent), set env, exec app   |
-| `./app.bs --install`             | integrate into the user's XDG dirs                 |
+| `./app.bs --install [--force]`   | integrate into the user's XDG dirs                 |
 | `sudo ./app.bs --install --system` | integrate system-wide (`/opt`, `/usr/local`)     |
 | `./app.bs --uninstall [--system]`| remove an installed copy                           |
 | `./app.bs --extract [DIR]`       | unpack the payload                                 |
@@ -165,6 +165,21 @@ ${XDG_DATA_HOME:-~/.local/share}/bash-completion/completions/<name>  # if bash_c
 
 `--install --system` (root): same layout under `/opt/<name>/` (payload) and
 `/usr/local/{bin,share/applications,share/icons,share/man,share/bash-completion}`.
+A package with `isolate_home = true` refuses `--system`: one app dir cannot
+hold a separate home for every user.
+
+Ownership and safety rules for `--install` / `--uninstall` (and `bs uninstall`):
+
+- An existing app dir is replaced or removed **only** if it is ours: it holds
+  both `manifest` and `.bs-files`, and the manifest names this package.
+  Anything else (a vendor's `/opt/<name>`, a hand-made folder) is refused.
+- `--install` never overwrites a path outside the app dir that this package's
+  previous install did not create (the user's own `~/.local/bin/<x>`, another
+  package's launcher or man page). It lists the clashes and stops; `--force`
+  takes them over (and a later `--uninstall` removes them).
+- An upgrade is unpacked beside the target (`<appdir>.bs-new.<pid>`) and swapped
+  in only after extraction succeeded, so a corrupt or truncated download leaves
+  the installed version working. The old version's isolated `home/` is carried over.
 
 Icons land in the **hicolor theme**, so the `.desktop`'s `Icon=` is the themed
 name `<name>`, not an absolute path. Man pages found under the payload's

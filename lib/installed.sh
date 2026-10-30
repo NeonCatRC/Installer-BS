@@ -49,13 +49,19 @@ installed::uninstall() {
 		shift
 	done
 	[[ -n "$name" ]] || { ui::error "$(i18n::t err_uninstall_usage)"; return 2; }
+	# The name becomes a path under `rm -rf`: only a package slug, no ../ tricks.
+	manifest::valid_name "$name" || { ui::error "$(i18n::t err_bad_name "$name")"; return 2; }
 
 	local dir
 	if [[ "$system" == true ]]; then dir="/opt/$name"; else dir="$(installed::_user_root)/$name"; fi
-	[[ -f "$dir/.bs-files" ]] || { ui::error "$(i18n::t err_not_installed "$name")"; return 1; }
+	[[ -f "$dir/manifest" && -f "$dir/.bs-files" ]] || { ui::error "$(i18n::t err_not_installed "$name")"; return 1; }
+	# Same ownership rule as the package's own --uninstall: the dir must name
+	# this package, or it is somebody else's and stays.
+	manifest::parse "$dir/manifest" >/dev/null 2>&1 || BS_MANIFEST=()
+	[[ "${BS_MANIFEST[name]:-}" == "$name" ]] || { ui::error "$(i18n::t err_not_ours "$dir" "$name")"; return 1; }
+	[[ -w "${dir%/*}" ]] || { ui::error "$(i18n::t err_no_write "${dir%/*}")"; return 1; }
 
-	local ver=""
-	manifest::parse "$dir/manifest" >/dev/null 2>&1 && ver="${BS_MANIFEST[version]:-}"
+	local ver="${BS_MANIFEST[version]:-}"
 	ui::confirm "$(i18n::t uninstall_confirm "$name" "$ver" "$dir")" \
 		|| { ui::info "$(i18n::t uninstall_cancelled)"; return 1; }
 
@@ -63,9 +69,10 @@ installed::uninstall() {
 	while IFS= read -r f; do [[ -z "$f" ]] || rm -f -- "$f"; done < "$dir/.bs-files"
 	rm -rf -- "$dir"
 
-	local apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-	[[ "$system" == true ]] && apps=/usr/local/share/applications
-	if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$apps" >/dev/null 2>&1 || true; fi
+	local data="${XDG_DATA_HOME:-$HOME/.local/share}"
+	[[ "$system" == true ]] && data=/usr/local/share
+	if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database "$data/applications" >/dev/null 2>&1 || true; fi
+	if command -v gtk-update-icon-cache  >/dev/null 2>&1; then gtk-update-icon-cache -q "$data/icons/hicolor" >/dev/null 2>&1 || true; fi
 	ui::ok "$(i18n::t uninstall_done "$name")"
 }
 
@@ -73,6 +80,7 @@ installed::uninstall() {
 # Returns 1 when the name is not installed in any scope (caller decides the error).
 installed::info_name() {
 	local name="$1" scope d found=1
+	manifest::valid_name "$name" || return 1
 	for scope in user system; do
 		if [[ "$scope" == user ]]; then d="$(installed::_user_root)/$name"; else d="/opt/$name"; fi
 		[[ -f "$d/manifest" && -f "$d/.bs-files" ]] || continue
