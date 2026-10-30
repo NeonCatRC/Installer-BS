@@ -428,9 +428,27 @@ if [[ "$(uname -s)" == Linux ]] && { command -v cc >/dev/null 2>&1 || command -v
 	if contains "$gout" "greetings from a bundled shared library"; then ok "bundled .so resolved at runtime"; else no "bundled .so resolved at runtime"; fi
 	bash "$WORK/greeter.bs" --extract "$WORK/gx" >/dev/null 2>&1
 	want_file "$WORK/gx/lib/libgreet.so" "package carries the bundled libgreet.so"
+	# No build-temp path is baked into the binary: two builds are identical.
+	bsrun make "$ROOT/examples/greeter/recipe" -o "$WORK/greeter2.bs" >/dev/null 2>&1
+	if cmp -s "$WORK/greeter.bs" "$WORK/greeter2.bs"; then ok "greeter builds are byte-identical"; else no "greeter builds are byte-identical"; fi
+	# Rebuilding the unpacked tree: the lib already in the payload is kept, not
+	# re-copied (or replaced) from the host.
+	gb_out="$(bsrun -y build "$WORK/gx" -o "$WORK/gx2.bs" 2>&1)"
+	if contains "$gb_out" "bundled 0 lib(s), kept 1"; then ok "bundling keeps a library the payload already carries"; else no "bundling keeps a library the payload already carries"; fi
 else
 	printf '  skip: no C compiler\n'
 fi
+# The exclude list keeps the host's GPU/display/glibc stack out of packages,
+# and only that: app libraries still get bundled.
+ex_re="$(sed -n "s/^BS_BUNDLE_EXCLUDE='\(.*\)'$/\1/p" "$ROOT/lib/bundle.sh")"
+ex_bad=""
+for so in libGL.so.1 libEGL.so.1 libvulkan.so.1 libdrm.so.2 libX11.so.6 libxcb-shm.so.0 libfontconfig.so.1 libasound.so.2 libnss_files.so.2 libresolv.so.2 ld-linux-x86-64.so.2; do
+	[[ "$so" =~ $ex_re ]] || ex_bad+=" $so"
+done
+for so in libssl.so.1.1 libQt5Core.so.5 libgreet.so libpng16.so.16 libzstd.so.1; do
+	[[ "$so" =~ $ex_re ]] && ex_bad+=" !$so"
+done
+if [[ -n "$ex_re" && -z "$ex_bad" ]]; then ok "bundle excludelist: host stack out, app libs in"; else no "bundle excludelist: host stack out, app libs in ($ex_bad)"; fi
 
 printf '== verify without a signature ==\n'
 cp "$WORK/ev.bs" "$WORK/naked.bs"

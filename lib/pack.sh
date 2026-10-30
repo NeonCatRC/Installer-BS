@@ -141,9 +141,9 @@ pack::build() {
 	fi
 
 	if [[ "${BS_MANIFEST[bundle_libs]:-false}" == true ]]; then
-		bundle::collect "$stage/$exec_rel" "$stage/lib"
+		bundle::collect "$stage/$exec_rel" "$stage/lib" "$stage"
 		for x in "${extras[@]}"; do
-			bundle::collect "$stage/$x" "$stage/lib"
+			bundle::collect "$stage/$x" "$stage/lib" "$stage"
 		done
 	fi
 

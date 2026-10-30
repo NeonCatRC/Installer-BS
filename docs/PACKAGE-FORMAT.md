@@ -245,12 +245,29 @@ with `BS_TRUSTED_KEY` set, the signature is required and must match).
 
 ## 5. Compatibility (library bundling)
 
-With `bundle_libs = true`, the builder runs `ldd` on the executable and copies
-dependent `.so` files into `lib/`, excluding the base loader/libc set
-(`ld-linux*`, `libc`, `libm`, `libpthread`, `libdl`, `librt`; `libstdc++`
-optional), as linuxdeploy/AppImage do. The runtime prepends `lib/` to
-`LD_LIBRARY_PATH`. No sandbox, no qemu in format 1; a foreign architecture fails
-with a clear message rather than emulating.
+With `bundle_libs = true`, the builder runs `ldd` on the executable (and every
+`extra_exec`) and copies dependent `.so` files into `lib/`, excluding what must
+come from the host, after the core of AppImage's excludelist: glibc and its
+satellites (`ld-linux*`, `libc`, `libm`, `libpthread`, `libdl`, `librt`,
+`libresolv`, `libutil`, `libnss_*`, …), the compiler runtime (`libstdc++`,
+`libgcc_s`), the GPU/display stack (`libGL*`, `libEGL`, `libGLES*`, `libvulkan`,
+`libdrm`, `libgbm`, `libX11`, `libxcb*` — they must match the host's drivers),
+fonts and audio (`libfontconfig`, `libfreetype`, `libharfbuzz`, `libexpat`,
+`libasound`, `libjack`, `libpipewire`), plus `libz`, `libgpg-error`,
+`libcom_err`. A library the payload already carries (resolved inside it, e.g. via
+an `$ORIGIN` rpath, or placed in `lib/` by hand in `prepare()`) is kept, never
+re-copied or replaced from the host.
+
+The runtime prepends `lib/` to `LD_LIBRARY_PATH`. No sandbox, no qemu in format
+1; a foreign architecture fails with a clear message rather than emulating.
+
+**Known trade-off (as with AppImage's AppRun):** `LD_LIBRARY_PATH` is inherited
+by every process the app starts. A host tool launched from it (an IDE's terminal
+running `git`, a plugin calling `curl`) also sees the bundled libraries, and can
+break on them (an old bundled OpenSSL, say). For apps that spawn host tools,
+prefer an `$ORIGIN`-relative rpath in the binaries (`patchelf --set-rpath
+'$ORIGIN/../lib'` in `prepare()`, then no `lib/` lookup by environment is
+needed) or a wrapper that restores the variable for child processes.
 
 **glibc is never bundled** — only excluded, as above. glibc is a matched set with its dynamic
 loader `ld-linux.so` and is forward-compatible only: a package built against glibc X runs on hosts

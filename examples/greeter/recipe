@@ -28,11 +28,14 @@ prepare() {
 	# Build the custom shared library...
 	"$cc" -shared -fPIC -o "$libdir/libgreet.so" "$RECIPE_DIR/src/greet.c" || return 1
 
-	# ...and the executable that links it. The rpath lets `ldd` resolve the lib
-	# at build time; on the target that path is gone, so the runtime's
-	# LD_LIBRARY_PATH (pointing at the bundled copy) takes over.
+	# ...and the executable that links it. The rpath is relative ($ORIGIN, i.e.
+	# the bundled lib/ next to bin/), so no build-temp path is baked into the
+	# binary and two builds stay byte-identical. To let `ldd` find the freshly
+	# built library during bundling, it is put on this build's library path.
+	# shellcheck disable=SC2016  # $ORIGIN is for the dynamic loader, not the shell
 	"$cc" -O2 -o "$pkgdir/bin/greeter" "$RECIPE_DIR/src/main.c" \
-		-I"$RECIPE_DIR/src" -L"$libdir" -lgreet -Wl,-rpath,"$libdir" || return 1
+		-I"$RECIPE_DIR/src" -L"$libdir" -lgreet -Wl,-rpath,'$ORIGIN/../lib' || return 1
+	export LD_LIBRARY_PATH="$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 	# A man page: anything under share/man/man<N>/ is auto-linked into the
 	# man path at --install (and removed cleanly on uninstall).
