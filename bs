@@ -26,5 +26,6 @@ source "$BS_ROOT/lib/installed.sh"
 # shellcheck source=lib/core.sh
 source "$BS_ROOT/lib/core.sh"
 
-i18n::load "${LANG:-}"
+# Message language follows the usual precedence: LC_ALL > LC_MESSAGES > LANG.
+i18n::load "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
 core::dispatch "$@"

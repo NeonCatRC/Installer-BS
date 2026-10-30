@@ -59,7 +59,7 @@ pack::build() {
 	local src="" out="" comp="auto"
 	while (($#)); do
 		case "$1" in
-			-o|--output) shift; out="${1:-}" ;;
+			-o|--output) core::flag_value "$@" || return 2; shift; out="$1" ;;
 			--gzip)      comp="gzip" ;;
 			-h|--help)   pack::_usage; return 0 ;;
 			-*)          ui::error "unknown build option: $1"; return 2 ;;

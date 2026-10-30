@@ -20,7 +20,7 @@ file_has()  { if grep -q -- "$1" "$2" 2>/dev/null; then ok "$3"; else no "$3"; f
 file_lacks(){ if grep -q -- "$1" "$2" 2>/dev/null; then no "$3"; else ok "$3"; fi; }
 contains()  { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 
-bsrun() { LANG=C NO_COLOR=1 bash "$BS" "$@"; }
+bsrun() { LC_ALL=C LANG=C NO_COLOR=1 bash "$BS" "$@"; }
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -96,6 +96,21 @@ if bsrun -y uninstall hello >/dev/null 2>&1; then no "uninstalling a missing nam
 printf '== bs run ==\n'
 run2_out="$(bsrun run "$out" 2>/dev/null)"
 if contains "$run2_out" "Hello from a real"; then ok "bs run executes a package"; else no "bs run executes a package"; fi
+
+printf '== CLI flags and language ==\n'
+ev="$WORK/ev"; mkdir -p "$ev/bin"
+# shellcheck disable=SC2016  # $LANG must expand inside the generated app
+printf '#!/usr/bin/env bash\necho "app LANG=$LANG"\n' > "$ev/bin/a"; chmod +x "$ev/bin/a"
+printf 'name = ev\nversion = 1\narch = x86_64\nos = linux\nexec = bin/a\n' > "$ev/manifest"
+bsrun build "$ev" -o "$WORK/ev.bs" >/dev/null 2>&1
+ev_out="$(LC_ALL='' LANG=en_US.UTF-8 NO_COLOR=1 bash "$BS" --lang ru run "$WORK/ev.bs" 2>/dev/null)"
+if contains "$ev_out" "app LANG=en_US.UTF-8"; then ok "--lang leaves the app's LANG alone"; else no "--lang leaves the app's LANG alone"; fi
+fl_rc=0; fl_out="$(bsrun --lang 2>&1)" || fl_rc=$?
+if [[ "$fl_rc" -eq 2 ]] && contains "$fl_out" "needs a value"; then ok "an option without its value says so"; else no "an option without its value says so"; fi
+fl_rc=0; fl_out="$(bsrun build "$ev" -o 2>&1)" || fl_rc=$?
+if [[ "$fl_rc" -eq 2 ]] && contains "$fl_out" "needs a value"; then ok "build -o without a value says so"; else no "build -o without a value says so"; fi
+lm_out="$(env -u LC_ALL LANG=C LC_MESSAGES=ru_RU.UTF-8 NO_COLOR=1 bash "$BS" help 2>/dev/null)"
+if contains "$lm_out" "Использование"; then ok "LC_MESSAGES picks the message language"; else no "LC_MESSAGES picks the message language"; fi
 
 printf '== self-check (--check) ==\n'
 if bash "$out" --check >/dev/null 2>&1; then ok "--check passes on an intact package"; else no "--check passes on an intact package"; fi

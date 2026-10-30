@@ -193,7 +193,7 @@ recipe::run() {
 	local recipe="" out=""
 	while (($#)); do
 		case "$1" in
-			-o|--output) shift; out="${1:-}" ;;
+			-o|--output) core::flag_value "$@" || return 2; shift; out="$1" ;;
 			-*) ui::error "unknown make option: $1"; return 2 ;;
 			*) if [[ -z "$recipe" ]]; then recipe="$1"; else ui::error "unexpected argument: $1"; return 2; fi ;;
 		esac

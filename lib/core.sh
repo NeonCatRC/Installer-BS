@@ -36,8 +36,14 @@ core::cleanup_add() { BS_CLEANUP+=("$@"); }
 # shellcheck disable=SC2317  # invoked via the EXIT trap
 core::_cleanup() { ((${#BS_CLEANUP[@]})) && rm -rf -- "${BS_CLEANUP[@]}"; return 0; }
 
+# core::flag_value "$@" — inside an option loop: fail with a clear message when
+# the option in $1 has no value after it (a bare double `shift` would make set -e
+# exit without a word).
+core::flag_value() { (($# > 1)) && return 0; ui::error "$(i18n::t err_flag_value "$1")"; return 1; }
+
 # core::dispatch "$@"
-# Parses global flags and routes to a subcommand.
+# Parses global flags and routes to a subcommand. --lang switches only the UI
+# language: $LANG is exported to every app `bs run` starts, so it stays as is.
 core::dispatch() {
 	trap core::_cleanup EXIT
 	trap 'exit 130' INT
@@ -53,8 +59,8 @@ core::dispatch() {
 			-y|--yes)     ui::set_assume_yes ;;
 			--no-color)   ui::set_no_color ;;
 			--debug)      BS_DEBUG=true ;;
-			--lang)       shift; LANG="${1:-}"; i18n::load ;;
-			--lang=*)     LANG="${1#*=}"; i18n::load ;;
+			--lang)       core::flag_value "$@" || return 2; shift; i18n::load "$1" ;;
+			--lang=*)     i18n::load "${1#*=}" ;;
 			--)           shift; if (($#)); then cmd="$1"; shift; fi; break ;;
 			-*)           ui::error "$(i18n::t err_unknown_flag "$1")"; return 2 ;;
 			*)            cmd="$1" ;;

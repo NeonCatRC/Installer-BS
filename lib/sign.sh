@@ -9,7 +9,7 @@ sign::sign() {
 	local pkg="" key=""
 	while (($#)); do
 		case "$1" in
-			-k|--key) shift; key="${1:-}" ;;
+			-k|--key) core::flag_value "$@" || return 2; shift; key="$1" ;;
 			-*) ui::error "unknown sign option: $1"; return 2 ;;
 			*) if [[ -z "$pkg" ]]; then pkg="$1"; else ui::error "unexpected argument: $1"; return 2; fi ;;
 		esac

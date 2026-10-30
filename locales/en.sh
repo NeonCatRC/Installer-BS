@@ -25,6 +25,7 @@ declare -gA BS_STR_EN=(
 
 	[err_unknown_command]="Unknown command: %s. Try 'bs --help'."
 	[err_unknown_flag]="Unknown option: %s. Try 'bs --help'."
+	[err_flag_value]="option %s needs a value"
 	[err_info_usage]="Usage: bs info <package.bs | installed-name>"
 	[err_build_usage]="Usage: bs build <src-dir> [-o out.bs] [--gzip]"
 	[err_is_recipe]="that looks like a recipe — build it with: bs make %s"
