@@ -3,7 +3,7 @@
 # the subcommand dispatcher. No logic is duplicated across modules.
 
 BS_NAME="installer-bs"
-BS_VERSION="0.3.0"
+BS_VERSION="0.4.0"
 readonly BS_NAME BS_VERSION
 
 # core::detect_platform
