@@ -24,7 +24,7 @@ SELF="$(readlink -f -- "$0" 2>/dev/null || echo "$0")"
 APP="$(cd -- "$(dirname -- "$SELF")" && pwd)"
 BS="$APP/bs-runtime/bs"
 TITLE="Installer-BS Manager"
-VERSION="0.4.0"        # keep in sync with the recipe's version=
+VERSION="0.4.1"        # keep in sync with the recipe's version=
 # GNU tar can stop at the first matching member; a v1 .bs packs the manifest
 # first, so reading metadata decompresses ~nothing instead of the whole payload.
 BS_TAR_OCC=""

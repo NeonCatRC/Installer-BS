@@ -10,7 +10,7 @@
 
 name=installer-bs-gui
 pretty_name="Installer-BS Manager"
-version=0.4.0
+version=0.4.1
 arch=any
 os=linux
 exec=installer-bs-gui

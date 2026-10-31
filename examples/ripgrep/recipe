@@ -2,7 +2,7 @@
 # A .deb is just an `ar` archive with data.tar.* inside; binutils ar (or bsdtar)
 # reads it. Run on Linux x86_64:   ./bs make examples/ripgrep/recipe
 #
-# Showcases the v0.3 integration: the man page is auto-linked into the man path
+# Showcases the v0.3.0 integration: the man page is auto-linked into the man path
 # at --install, the bash completion is wired via bash_completion, and the pinned
 # sha256 feeds the download cache — a repeated `bs make` works offline.
 

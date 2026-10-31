@@ -3,7 +3,7 @@
 # bash completion, fetched straight from the tagged source tree.
 # Run on Linux x86_64:   ./bs make examples/fzf/recipe
 #
-# Showcases v0.3: sources=()/sha256s=() with bs_fetch_all (multi-source fetch),
+# Showcases v0.3.0: sources=()/sha256s=() with bs_fetch_all (multi-source fetch),
 # extra_exec (a second launcher: fzf-tmux), auto man-link and bash_completion.
 # Every source is pinned; checksummed downloads are cached, so a repeated
 # `bs make` works offline.

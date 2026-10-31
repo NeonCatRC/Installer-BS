@@ -58,7 +58,7 @@ TUI двухуровневый — по способностям термина�
 
 ```sh
 ./bs make apps/installer-bs-gui/recipe
-#   ok  built installer-bs-gui-0.4.0-any.bs   (~64 KiB)
+#   ok  built installer-bs-gui-0.4.1-any.bs   (~64 KiB)
 ```
 
 Payload — это сам **bs-рантайм** (`bs` + `lib/` + `locales/` + `template/`) плюс UI-скрипт. Пакет
@@ -68,15 +68,15 @@ Payload — это сам **bs-рантайм** (`bs` + `lib/` + `locales/` + `t
 
 ## Распространение
 
-Готовый `.bs` публикуется отдельным **GitHub-релизом** (`bs-gui-X.Y`, ассеты `.bs` + `.sha256` +
+Готовый `.bs` публикуется отдельным **GitHub-релизом** (`bs-gui-X.Y.Z`, ассеты `.bs` + `.sha256` +
 `.sig`) — пользователь качает один файл, без клонирования репо. Релиз иммутабелен и несёт ровно ту
 версию `bs`+формата, что была в дереве на момент тега (провенанс = тег).
 
 ## Запуск
 
 ```sh
-./installer-bs-gui-0.4.0-any.bs            # портативно — открывает меню в терминале
-./installer-bs-gui-0.4.0-any.bs --install  # пункт меню «Installer-BS Manager» (XDG); --uninstall снимет
+./installer-bs-gui-0.4.1-any.bs            # портативно — открывает меню в терминале
+./installer-bs-gui-0.4.1-any.bs --install  # пункт меню «Installer-BS Manager» (XDG); --uninstall снимет
 ```
 
 Требования: `bash` + `coreutils` (как у всех `.bs`). Больше ничего.

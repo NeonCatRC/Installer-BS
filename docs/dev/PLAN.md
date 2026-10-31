@@ -95,7 +95,7 @@ Installer-BS/
 │       ├── manifest
 │       └── bin/hello
 ├── apps/
-│   └── installer-bs-gui/     # GUI «Installer-BS Manager» (промоут из examples; релиз bs-gui-X.Y)
+│   └── installer-bs-gui/     # GUI «Installer-BS Manager» (промоут из examples; релиз bs-gui-X.Y.Z)
 ├── docs/
 │   ├── PACKAGE-FORMAT.md      # спецификация формата .bs и манифеста
 │   ├── ARCHITECTURE.md        # как устроен рантайм и сборщик

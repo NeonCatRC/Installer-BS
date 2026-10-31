@@ -11,8 +11,8 @@
 - **Структура — A2 (монорепо, промоут GUI).** `examples/bs-gui` → `apps/installer-bs-gui/`. Ядро
   (`bs` + `lib/` + `template/` + `locales/`) и GUI — два **независимых продукта в одном репо**, со
   своими версиями и релиз-циклами.
-- **Дистрибуция GUI — отдельный GitHub-релиз.** Код в `apps/`; готовый `installer-bs-gui-X.Y-any.bs`
-  публикуется как **ассет релиза** (тег `bs-gui-X.Y`, отдельно от релизов ядра). `README.md` ведёт на
+- **Дистрибуция GUI — отдельный GitHub-релиз.** Код в `apps/`; готовый `installer-bs-gui-X.Y.Z-any.bs`
+  публикуется как **ассет релиза** (тег `bs-gui-X.Y.Z`, отдельно от релизов ядра). `README.md` ведёт на
   страницу Releases (скачать один файл), а не на ветку. Релиз — иммутабельная пиннутая поставка: его
   `.bs` забандлил ядро из того же дерева на момент тега (провенанс = тег/коммит) — см.
   [ARCHITECTURE «Модель версий и пин»](../ARCHITECTURE.md).
@@ -36,9 +36,9 @@
 
 ```
 Installer-BS/
-├── bs, lib/, template/, locales/   # ЯДРО: формат + CLI (своя версия, тег bs-core-vX.Y)
+├── bs, lib/, template/, locales/   # ЯДРО: формат + CLI (своя версия, тег vX.Y.Z)
 ├── apps/
-│   └── installer-bs-gui/           # GUI «Installer-BS Manager» (своя версия, релиз bs-gui-X.Y)
+│   └── installer-bs-gui/           # GUI «Installer-BS Manager» (своя версия, релиз bs-gui-X.Y.Z)
 │       ├── app/{installer-bs-gui,installer-bs.svg}
 │       ├── recipe                  # бандлит ядро из того же дерева
 │       └── README.md
@@ -49,14 +49,16 @@ Installer-BS/
 ```
 
 Монорепо: recipe GUI бандлит `bs`+`lib`+`template`+`locales` из того же дерева. Пин — это **тег релиза**
-GUI (`bs-gui-X.Y`): его `.bs`-ассет иммутабелен и несёт ядро на момент тега. Распространение — один файл
+GUI (`bs-gui-X.Y.Z`): его `.bs`-ассет иммутабелен и несёт ядро на момент тега. Распространение — один файл
 со страницы Releases, без клонирования репо.
 
 ### Версионирование (три независимых)
 
 - **format_version** — целое в манифесте (текущее = `1`). Растёт при изменении контракта формата.
 - **bs (CLI)** — свой semver. `bs version` печатает версию CLI.
-- **installer-bs-gui** — своя версия (сейчас `0.4.0`), свой релиз-цикл.
+- **installer-bs-gui** — своя версия (сейчас `0.4.1`), свой релиз-цикл.
+- **Теги:** ядро `vX.Y.Z`, GUI `bs-gui-X.Y.Z`, пакет-витрина `<name>-<version>` (`xonotic-0.8.6`).
+  Версия ядра и GUI — всегда три числа; новые теги аннотированные (см. ARCHITECTURE «Модель версий»).
 
 ---
 
@@ -82,7 +84,7 @@ GUI (`bs-gui-X.Y`): его `.bs`-ассет иммутабелен и несёт
   tampered → fail; не-TTY без `--trust` → отказ (не молчаливое доверие); e2e.
 
 **WP-F1.3 — Финализация спеки `docs/PACKAGE-FORMAT.md`**
-- **Вход:** текущая спека + все v0.3-поля (`extra_exec`, `mime_types`, `icon`/`icon_size`, `build_id`,
+- **Вход:** текущая спека + все поля v0.3.0 (`extra_exec`, `mime_types`, `icon`/`icon_size`, `build_id`,
   `source_type`, `bash_completion`, `isolate_home`…).
 - **Выход:** таблица полей (обязательные/опц., тип, дефолт, пример); раздел `format_version`; sidecar-файлы
   (`.sha256`/`.sig`); формат маркера payload; режимы стаба. **Сверка с кодом**: каждое поле в коде описано,
@@ -183,14 +185,14 @@ G1.0 (выпил zenity) + G1.1 (/-фильтр)          └──────�
       **страница Releases** (ссылка на скачивание `.bs`).
 
 **Релиз GUI (пакет в релизе):**
-- [ ] собрать `apps/installer-bs-gui/recipe` → `installer-bs-gui-X.Y-any.bs` (+ `.sha256`, подпись `.sig`).
-- [ ] GitHub-релиз с тегом `bs-gui-X.Y`, ассеты: `.bs` + `.sha256` + `.sig`; release notes.
+- [ ] собрать `apps/installer-bs-gui/recipe` → `installer-bs-gui-X.Y.Z-any.bs` (+ `.sha256`, подпись `.sig`).
+- [ ] GitHub-релиз с тегом `bs-gui-X.Y.Z`, ассеты: `.bs` + `.sha256` + `.sig`; release notes.
 - [ ] (план F1.4/F2.3) автосборка+подпись релиза в CI по тегу `bs-gui-*`.
 - [ ] прогон `tests/lint.sh` + `tests/e2e.sh` (зелёные) + пересборка `apps/installer-bs-gui`.
 - [ ] (опц.) smoke лаунчера в `e2e.sh` (build → `--install` → `--uninstall`).
 
 **DoD миграции:** репо собирается, lint/e2e зелёные; GUI ставится из `apps/`-пути; имя «Installer-BS
-Manager» в окне/`.desktop`; zenity нет; `.bs` опубликован в релизе `bs-gui-X.Y` и качается одним файлом;
+Manager» в окне/`.desktop`; zenity нет; `.bs` опубликован в релизе `bs-gui-X.Y.Z` и качается одним файлом;
 в доках «формат» и «GUI» не путаются.
 
 ---
